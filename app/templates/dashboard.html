@@ -1,0 +1,160 @@
+{% extends "_layout.html" %}
+
+{% block content %}
+<!-- GLOBAL FAILOVER NOTIFICATION BANNER -->
+<div id="failover-live-banner" class="failover-banner {{ 'warning' if not cluster.site_a.is_online else 'info' }}">
+    <div class="banner-left">
+        <span class="banner-icon">{{ '⚠️' if not cluster.site_a.is_online else '🛡️' }}</span>
+        <div class="banner-text">
+            <strong id="failover-banner-title">
+                {{ 'FAILOVER ACTIVE: Traffic automatically rerouted to Site B' if not cluster.site_a.is_online else 'CLUSTER STATUS: High Availability Active-Active Ready' }}
+            </strong>
+            <p id="failover-banner-desc">
+                {{ 'Site A is offline. The application continues operating seamlessly on Site B without service disruption.' if not cluster.site_a.is_online else 'Both PostgreSQL databases are online and synchronized. Reads query primary; writes commit concurrently to both.' }}
+            </p>
+        </div>
+    </div>
+    <div class="banner-right">
+        <button class="btn-sm btn-outline" onclick="triggerManualRefresh()">
+            <span class="btn-icon">&#8635;</span> Refresh Health
+        </button>
+    </div>
+</div>
+
+<!-- CLUSTER SUMMARY KPIs -->
+<section class="overview-kpis-section">
+    <div class="section-header">
+        <div class="section-title-wrap">
+            <h2>Cluster Overview</h2>
+            <span class="nodes-count-tag" id="cluster-nodes-count">{{ cluster.nodes|length if cluster.nodes else 2 }} Nodes</span>
+        </div>
+        <span class="live-tag"><span class="pulsing-dot small"></span> LIVE TELEMETRY</span>
+    </div>
+
+    <div class="overview-kpi-grid">
+        <div class="stat-box metric-card glass-panel">
+            <span class="stat-label">Active Primary Node</span>
+            <span class="stat-value text-emerald">{{ cluster.active_primary }}</span>
+        </div>
+        <div class="stat-box metric-card glass-panel">
+            <span class="stat-label">Site A Latency</span>
+            <span class="stat-value text-cyan">{{ (cluster.site_a.latency_ms ~ ' ms') if cluster.site_a.is_online else 'OFFLINE' }}</span>
+        </div>
+        <div class="stat-box metric-card glass-panel">
+            <span class="stat-label">Site B Latency</span>
+            <span class="stat-value text-cyan">{{ (cluster.site_b.latency_ms ~ ' ms') if cluster.site_b.is_online else 'OFFLINE' }}</span>
+        </div>
+        <div class="stat-box metric-card glass-panel">
+            <span class="stat-label">User Records (Primary)</span>
+            <span class="stat-value">{{ cluster.site_a.user_count if cluster.site_a.is_online else cluster.site_b.user_count }}</span>
+        </div>
+        <div class="stat-box metric-card glass-panel">
+            <span class="stat-label">Total Stored Files</span>
+            <span class="stat-value text-cyan" id="metric-total-files">{{ stored_files|length if stored_files else 0 }}</span>
+        </div>
+        <div class="stat-box metric-card glass-panel">
+            <span class="stat-label">Recent Audit Events</span>
+            <span class="stat-value">{{ recent_logs|length if recent_logs else 0 }}</span>
+        </div>
+    </div>
+</section>
+
+<!-- QUICK PAGE NAVIGATION -->
+<section class="quick-pages-section">
+    <div class="section-header">
+        <h2>Explore Cluster Modules</h2>
+    </div>
+
+    <div class="quick-pages-grid">
+        <a href="/database-nodes" class="quick-page-card glass-panel">
+            <div class="quick-page-icon icon-blue">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                    <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                    <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                    <line x1="6" y1="18" x2="6.01" y2="18"></line>
+                </svg>
+            </div>
+            <div class="quick-page-body">
+                <h3>Database Nodes</h3>
+                <p>Live Site A, Site B &amp; addon telemetry, latency metrics, and disconnect failover simulation.</p>
+            </div>
+            <span class="quick-page-arrow">&rarr;</span>
+        </a>
+
+        <a href="/parallel-stream" class="quick-page-card glass-panel">
+            <div class="quick-page-icon icon-emerald">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="16 18 22 12 16 6"></polyline>
+                    <polyline points="8 6 2 12 8 18"></polyline>
+                </svg>
+            </div>
+            <div class="quick-page-body">
+                <h3>Parallel Stream</h3>
+                <p>Compare records side-by-side across databases in real time and run quick dual-write tests.</p>
+            </div>
+            <span class="quick-page-arrow">&rarr;</span>
+        </a>
+
+        <a href="/file-storage" class="quick-page-card glass-panel">
+            <div class="quick-page-icon icon-cyan">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+            </div>
+            <div class="quick-page-body">
+                <h3>File Storage</h3>
+                <p>Upload images &amp; documents synchronized across cluster nodes with database path tracking.</p>
+            </div>
+            <span class="quick-page-arrow">&rarr;</span>
+        </a>
+
+        <a href="/audit-logs" class="quick-page-card glass-panel">
+            <div class="quick-page-icon icon-indigo">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+            </div>
+            <div class="quick-page-body">
+                <h3>Audit Logs</h3>
+                <p>Track logins, failover events, dual-writes, sync operations, and node actions in real time.</p>
+            </div>
+            <span class="quick-page-arrow">&rarr;</span>
+        </a>
+
+        <a href="/add-database" class="quick-page-card glass-panel">
+            <div class="quick-page-icon icon-emerald">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="16"></line>
+                    <line x1="8" y1="12" x2="16" y2="12"></line>
+                </svg>
+            </div>
+            <div class="quick-page-body">
+                <h3>Add Database</h3>
+                <p>Attach another PostgreSQL node with live connection testing and automatic schema sync.</p>
+            </div>
+            <span class="quick-page-arrow">&rarr;</span>
+        </a>
+
+        <a href="/refresh-health" class="quick-page-card glass-panel">
+            <div class="quick-page-icon icon-amber">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+            </div>
+            <div class="quick-page-body">
+                <h3>Refresh Health</h3>
+                <p>Run on-demand cluster health checks, view sync results, and inspect failover status.</p>
+            </div>
+            <span class="quick-page-arrow">&rarr;</span>
+        </a>
+    </div>
+</section>
+{% endblock %}

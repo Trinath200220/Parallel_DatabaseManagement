@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css?v=13">
+</head>
+<body class="dashboard-body has-sidebar">
+    <!-- MOBILE SIDEBAR BACKDROP -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- LEFT SIDEBAR NAVIGATION -->
+    <aside class="dashboard-sidebar" id="dashboard-sidebar" aria-label="Dashboard Navigation">
+        <div class="sidebar-brand">
+            <div class="brand-icon">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                    <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                </svg>
+            </div>
+            <div class="brand-text">
+                <span class="nav-title">Database Management</span>
+            </div>
+            <button type="button" class="sidebar-close-btn" id="sidebar-close-btn" aria-label="Close sidebar">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="sidebar-group-label">Monitor</div>
+            <a href="/dashboard" class="sidebar-link {{ 'active' if active_page == 'dashboard' else '' }}" title="Dashboard">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                </svg>
+                <span class="sidebar-link-text">Dashboard</span>
+            </a>
+            <a href="/database-nodes" class="sidebar-link {{ 'active' if active_page == 'nodes' else '' }}" title="Database Nodes">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+                    <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+                    <line x1="6" y1="6" x2="6.01" y2="6"></line>
+                    <line x1="6" y1="18" x2="6.01" y2="18"></line>
+                </svg>
+                <span class="sidebar-link-text">Database Nodes</span>
+            </a>
+            <a href="/parallel-stream" class="sidebar-link {{ 'active' if active_page == 'parallel' else '' }}" title="Parallel Stream">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="16 18 22 12 16 6"></polyline>
+                    <polyline points="8 6 2 12 8 18"></polyline>
+                </svg>
+                <span class="sidebar-link-text">Parallel Stream</span>
+            </a>
+            <a href="/file-storage" class="sidebar-link {{ 'active' if active_page == 'files' else '' }}" title="File Storage">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+                <span class="sidebar-link-text">File Storage</span>
+            </a>
+            <a href="/audit-logs" class="sidebar-link {{ 'active' if active_page == 'audit' else '' }}" title="Audit Logs">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+                <span class="sidebar-link-text">Audit Logs</span>
+            </a>
+
+            <div class="sidebar-group-label">Actions</div>
+            <a href="/add-database" class="sidebar-link {{ 'active' if active_page == 'add_db' else '' }}" title="Add Database">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="8" x2="12" y2="16"></line>
+                    <line x1="8" y1="12" x2="16" y2="12"></line>
+                </svg>
+                <span class="sidebar-link-text">Add Database</span>
+            </a>
+            <a href="/refresh-health" class="sidebar-link {{ 'active' if active_page == 'health' else '' }}" title="Refresh Health">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                </svg>
+                <span class="sidebar-link-text">Refresh Health</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="sidebar-user-chip">
+                <div class="user-avatar">{{ user.email[0]|upper }}</div>
+                <div class="user-meta">
+                    <span class="user-name">{{ user.full_name or user.email }}</span>
+                    <span class="user-badge">{{ user.role|upper }}</span>
+                </div>
+            </div>
+            <a href="/logout" class="sidebar-logout-btn" onclick="handleLogout(event)" title="Logout" aria-label="Logout">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                    <line x1="12" y1="2" x2="12" y2="12"></line>
+                </svg>
+                <span class="sidebar-link-text">Logout</span>
+            </a>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT SHELL -->
+    <div class="dashboard-main">
+        <!-- TOP NAVIGATION BAR -->
+        <header class="top-nav glass-panel">
+            <div class="nav-brand">
+                <button type="button" class="sidebar-toggle-btn mobile-only" id="sidebar-mobile-toggle" aria-label="Open navigation menu" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
+                <button type="button" class="sidebar-toggle-btn desktop-only" id="sidebar-collapse-btn" aria-label="Collapse sidebar" title="Toggle sidebar">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                        <line x1="9" y1="3" x2="9" y2="21"></line>
+                    </svg>
+                </button>
+                <div class="brand-text">
+                    <span class="nav-title">{{ page_heading or 'PARALLEL-DB CLUSTER' }}</span>
+                    <span class="nav-subtitle">{{ page_subheading or 'High Availability • Realtime Sync' }}</span>
+                </div>
+            </div>
+
+            <div class="nav-center">
+                <div class="cluster-pill" id="cluster-serving-pill">
+                    <span class="pulsing-dot active" id="primary-dot"></span>
+                    <span class="pill-label">SERVING FROM:</span>
+                    <span class="pill-value" id="current-serving-node">{{ cluster.active_primary }}</span>
+                </div>
+                <a href="/add-database" class="btn-add-db" id="btn-add-db-top" title="Add another database to cluster">
+                    <span class="btn-icon">&#10010;</span>
+                    <span>Add Database</span>
+                </a>
+            </div>
+
+            <div class="nav-user">
+                <div class="profile-menu-wrap" id="profile-menu-wrap">
+                    <button type="button" class="profile-trigger" id="profile-menu-trigger" aria-haspopup="menu" aria-expanded="false" title="Account menu">
+                        <span class="user-avatar" id="topbar-user-avatar">{{ user.email[0]|upper }}</span>
+                        <span class="user-meta">
+                            <span class="user-name" id="topbar-user-name">{{ user.full_name or user.email }}</span>
+                            <span class="user-badge">{{ user.role|upper }}</span>
+                        </span>
+                        <svg class="profile-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+
+                    <div class="profile-dropdown hidden" id="profile-dropdown-menu" role="menu">
+                        <div class="profile-dropdown-header">
+                            <span class="pd-name" id="dropdown-user-name">{{ user.full_name or user.email }}</span>
+                            <span class="pd-email">{{ user.email }}</span>
+                            <span class="pd-role">{{ user.role|upper }}</span>
+                        </div>
+                        <div class="profile-dropdown-divider"></div>
+                        <button type="button" class="profile-dropdown-item" role="menuitem" onclick="openEditProfileModal()">
+                            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 20h9"></path>
+                                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                            </svg>
+                            <span>Edit Profile</span>
+                        </button>
+                        <button type="button" class="profile-dropdown-item" role="menuitem" onclick="openChangePasswordModal()">
+                            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                            <span>Change Password</span>
+                        </button>
+                        <div class="profile-dropdown-divider"></div>
+                        <a href="/logout" class="profile-dropdown-item profile-dropdown-logout" role="menuitem" onclick="handleLogout(event)">
+                            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                                <line x1="12" y1="2" x2="12" y2="12"></line>
+                            </svg>
+                            <span>Logout</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- PAGE CONTENT -->
+        <main class="dashboard-container {% block main_class %}{% endblock %}">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    {% block modals %}{% endblock %}
+
+    <!-- EDIT PROFILE MODAL -->
+    <div id="edit-profile-modal" class="modal-overlay hidden" onclick="closeEditProfileModal()">
+        <div class="modal-card glass-panel profile-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <span class="modal-icon">&#9998;</span>
+                    <div>
+                        <h3>Edit Profile</h3>
+                        <span class="modal-subtitle">Updates synchronize across all cluster databases</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-close-modal" onclick="closeEditProfileModal()">&times;</button>
+            </div>
+            <form id="form-edit-profile" onsubmit="submitEditProfile(event)" class="profile-modal-form">
+                <div id="edit-profile-alert" class="alert-box hidden" role="alert"></div>
+                <div class="form-group">
+                    <label for="profile-first-name">First Name <span class="required">*</span></label>
+                    <input type="text" id="profile-first-name" class="form-input" value="{{ user.first_name or '' }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="profile-last-name">Last Name</label>
+                    <input type="text" id="profile-last-name" class="form-input" value="{{ user.last_name or '' }}">
+                </div>
+                <div class="form-group">
+                    <label for="profile-email-readonly">Email Address</label>
+                    <input type="email" id="profile-email-readonly" class="form-input font-mono" value="{{ user.email }}" readonly>
+                </div>
+                <div class="modal-footer profile-modal-footer">
+                    <button type="button" class="btn-sm btn-outline" onclick="closeEditProfileModal()">Cancel</button>
+                    <button type="submit" class="btn-primary-action" id="btn-save-profile">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- CHANGE PASSWORD MODAL -->
+    <div id="change-password-modal" class="modal-overlay hidden" onclick="closeChangePasswordModal()">
+        <div class="modal-card glass-panel profile-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <span class="modal-icon">&#128274;</span>
+                    <div>
+                        <h3>Change Password</h3>
+                        <span class="modal-subtitle">New password replicates across all cluster databases</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-close-modal" onclick="closeChangePasswordModal()">&times;</button>
+            </div>
+            <form id="form-change-password" onsubmit="submitChangePassword(event)" class="profile-modal-form">
+                <div id="change-password-alert" class="alert-box hidden" role="alert"></div>
+                <div class="form-group">
+                    <label for="pw-current">Current Password <span class="required">*</span></label>
+                    <input type="password" id="pw-current" class="form-input" placeholder="Enter current password" required>
+                </div>
+                <div class="form-group">
+                    <label for="pw-new">New Password <span class="required">*</span></label>
+                    <input type="password" id="pw-new" class="form-input" placeholder="Minimum 6 characters" minlength="6" required>
+                </div>
+                <div class="form-group">
+                    <label for="pw-confirm">Confirm New Password <span class="required">*</span></label>
+                    <input type="password" id="pw-confirm" class="form-input" placeholder="Re-enter new password" minlength="6" required>
+                </div>
+                <div class="modal-footer profile-modal-footer">
+                    <button type="button" class="btn-sm btn-outline" onclick="closeChangePasswordModal()">Cancel</button>
+                    <button type="submit" class="btn-primary-action" id="btn-save-password">Update Password</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION CONTAINER -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="/static/script.js"></script>
+    <script>
+        (function () {
+            const body = document.body;
+            const backdrop = document.getElementById('sidebar-backdrop');
+            const mobileToggle = document.getElementById('sidebar-mobile-toggle');
+            const closeBtn = document.getElementById('sidebar-close-btn');
+            const collapseBtn = document.getElementById('sidebar-collapse-btn');
+            const STORAGE_KEY = 'parallel_db_sidebar_collapsed';
+
+            function setMobileOpen(open) {
+                body.classList.toggle('sidebar-open', open);
+                if (mobileToggle) mobileToggle.setAttribute('aria-expanded', String(open));
+                if (backdrop) backdrop.setAttribute('aria-hidden', String(!open));
+            }
+
+            if (localStorage.getItem(STORAGE_KEY) === 'true' && window.innerWidth > 1024) {
+                body.classList.add('sidebar-collapsed');
+            }
+
+            if (mobileToggle) {
+                mobileToggle.addEventListener('click', function () {
+                    setMobileOpen(!body.classList.contains('sidebar-open'));
+                });
+            }
+            if (closeBtn) closeBtn.addEventListener('click', function () { setMobileOpen(false); });
+            if (backdrop) backdrop.addEventListener('click', function () { setMobileOpen(false); });
+            if (collapseBtn) {
+                collapseBtn.addEventListener('click', function () {
+                    const collapsed = body.classList.toggle('sidebar-collapsed');
+                    try { localStorage.setItem(STORAGE_KEY, String(collapsed)); } catch (_) {}
+                });
+            }
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && body.classList.contains('sidebar-open')) {
+                    setMobileOpen(false);
+                }
+            });
+
+            window.addEventListener('resize', function () {
+                if (window.innerWidth > 1024 && body.classList.contains('sidebar-open')) {
+                    setMobileOpen(false);
+                }
+            });
+
+            // Profile dropdown menu
+            const profileWrap = document.getElementById('profile-menu-wrap');
+            const profileTrigger = document.getElementById('profile-menu-trigger');
+            const profileDropdown = document.getElementById('profile-dropdown-menu');
+
+            function setProfileMenuOpen(open) {
+                if (!profileDropdown || !profileTrigger) return;
+                profileDropdown.classList.toggle('hidden', !open);
+                profileTrigger.setAttribute('aria-expanded', String(open));
+                profileTrigger.classList.toggle('open', open);
+            }
+
+            if (profileTrigger) {
+                profileTrigger.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    const isOpen = !profileDropdown.classList.contains('hidden');
+                    setProfileMenuOpen(!isOpen);
+                });
+            }
+
+            document.addEventListener('click', function (e) {
+                if (profileWrap && !profileWrap.contains(e.target)) {
+                    setProfileMenuOpen(false);
+                }
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    setProfileMenuOpen(false);
+                    closeEditProfileModal();
+                    closeChangePasswordModal();
+                }
+            });
+
+            window.setProfileMenuOpen = setProfileMenuOpen;
+        })();
+
+        function _setModalAlert(id, msg, isError) {
+            const box = document.getElementById(id);
+            if (!box) return;
+            box.textContent = msg;
+            box.className = 'alert-box ' + (isError ? 'error' : 'success');
+        }
+
+        function _clearModalAlert(id) {
+            const box = document.getElementById(id);
+            if (!box) return;
+            box.className = 'alert-box hidden';
+            box.textContent = '';
+        }
+
+        function openEditProfileModal() {
+            if (window.setProfileMenuOpen) window.setProfileMenuOpen(false);
+            _clearModalAlert('edit-profile-alert');
+            document.getElementById('edit-profile-modal')?.classList.remove('hidden');
+        }
+
+        function closeEditProfileModal() {
+            document.getElementById('edit-profile-modal')?.classList.add('hidden');
+        }
+
+        function openChangePasswordModal() {
+            if (window.setProfileMenuOpen) window.setProfileMenuOpen(false);
+            _clearModalAlert('change-password-alert');
+            document.getElementById('form-change-password')?.reset();
+            document.getElementById('change-password-modal')?.classList.remove('hidden');
+        }
+
+        function closeChangePasswordModal() {
+            document.getElementById('change-password-modal')?.classList.add('hidden');
+        }
+
+        async function submitEditProfile(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btn-save-profile');
+            const first_name = document.getElementById('profile-first-name').value.trim();
+            const last_name = document.getElementById('profile-last-name').value.trim();
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+            try {
+                const res = await fetch('/api/profile', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ first_name, last_name })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    _setModalAlert('edit-profile-alert', data.detail || 'Could not update profile.', true);
+                    return;
+                }
+                const fullName = data.user?.full_name || `${first_name} ${last_name}`.trim();
+                ['topbar-user-name', 'dropdown-user-name'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = fullName;
+                });
+                document.querySelectorAll('.sidebar-user-chip .user-name').forEach(el => {
+                    el.textContent = fullName;
+                });
+                if (typeof showToast === 'function') showToast(data.message || 'Profile updated!', 'success');
+                closeEditProfileModal();
+            } catch (err) {
+                _setModalAlert('edit-profile-alert', 'Network error. Please try again.', true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Save Changes';
+            }
+        }
+
+        async function submitChangePassword(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btn-save-password');
+            const current_password = document.getElementById('pw-current').value;
+            const new_password = document.getElementById('pw-new').value;
+            const confirm_password = document.getElementById('pw-confirm').value;
+
+            if (new_password !== confirm_password) {
+                _setModalAlert('change-password-alert', 'New password and confirm password do not match.', true);
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Updating...';
+            try {
+                const res = await fetch('/api/profile/change-password', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ current_password, new_password, confirm_password })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    _setModalAlert('change-password-alert', data.detail || 'Could not change password.', true);
+                    return;
+                }
+                if (typeof showToast === 'function') showToast(data.message || 'Password updated!', 'success');
+                closeChangePasswordModal();
+            } catch (err) {
+                _setModalAlert('change-password-alert', 'Network error. Please try again.', true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Update Password';
+            }
+        }
+    </script>
+</body>
+</html>

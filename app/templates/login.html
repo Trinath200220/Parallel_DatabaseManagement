@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css?v=13">
+</head>
+<body class="auth-page">
+    <div class="auth-wrapper">
+        <!-- Main Auth Container -->
+        <main class="auth-card glass-panel">
+            <div class="card-header">
+                <div class="brand-badge">
+                    <div class="brand-icon">
+                        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2">
+                            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1>Database Management Login</h1>
+                        <p class="subtitle">High Availability &bull; Real-time Redundancy &bull; Zero Downtime</p>
+                    </div>
+                </div>
+
+                <div class="auth-tabs" role="tablist">
+                    <button class="tab-btn active" id="tab-login" onclick="switchAuthTab('login')" role="tab" aria-selected="true">Sign In</button>
+                    <button class="tab-btn" id="tab-register" onclick="switchAuthTab('register')" role="tab" aria-selected="false">Create Account</button>
+                </div>
+            </div>
+
+            <!-- Toast / Message Box -->
+            <div id="auth-alert" class="alert-box hidden" role="alert"></div>
+
+            <!-- SIGN IN FORM -->
+            <form id="login-form" class="auth-form" onsubmit="handleLoginSubmit(event)">
+                <div class="form-group">
+                    <label for="login-email">Email Address</label>
+                    <div class="input-wrapper">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                        </svg>
+                        <input type="email" id="login-email" name="email" value="admin@bariflo.com" placeholder="name@domain.com" required autocomplete="email">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="login-password">Password</label>
+                    <div class="input-wrapper">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                        <input type="password" id="login-password" name="password" value="Bariflo@2401" placeholder="Enter your password" required autocomplete="current-password">
+                    </div>
+                </div>
+
+                <div class="failover-notice">
+                    <span class="notice-icon">&#9889;</span>
+                    <span>Queries primary database first; seamlessly fails over if disconnected.</span>
+                </div>
+
+                <button type="submit" class="submit-btn primary-gradient" id="btn-login-submit">
+                    <span class="btn-text">Authenticate &amp; Access Dashboard</span>
+                    <span class="btn-spinner hidden"></span>
+                </button>
+            </form>
+
+            <!-- REGISTER FORM -->
+            <form id="register-form" class="auth-form hidden" onsubmit="handleRegisterSubmit(event)">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="reg-first-name">First Name</label>
+                        <input type="text" id="reg-first-name" name="first_name" placeholder="John" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="reg-last-name">Last Name</label>
+                        <input type="text" id="reg-last-name" name="last_name" placeholder="Doe" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="reg-email">Email Address</label>
+                    <div class="input-wrapper">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                        </svg>
+                        <input type="email" id="reg-email" name="email" placeholder="newuser@bariflo.com" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="reg-password">Password</label>
+                    <div class="input-wrapper">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                        <input type="password" id="reg-password" name="password" placeholder="Create a strong password" required minlength="6">
+                    </div>
+                </div>
+
+                <div class="dual-write-badge">
+                    <span class="badge-icon">&#10003;</span>
+                    <span><strong>Parallel Dual-Write:</strong> Account is saved concurrently to Site A and Site B.</span>
+                </div>
+
+                <button type="submit" class="submit-btn emerald-gradient" id="btn-register-submit">
+                    <span class="btn-text">Create Account (Dual Sync)</span>
+                    <span class="btn-spinner hidden"></span>
+                </button>
+            </form>
+        </main>
+
+        <!-- Footer Info -->
+        <footer class="auth-footer">
+            <p>Protected by Parallel Database High-Availability Protocol &bull; PostgreSQL 16</p>
+        </footer>
+    </div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>

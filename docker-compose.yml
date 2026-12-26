@@ -1,0 +1,25 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: parallel_login_app
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    env_file:
+      - .env
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+    volumes:
+      # Mount application code and persistent config files
+      - ./app:/app/app
+      - ./.env:/app/.env
+      - ./custom_databases.json:/app/custom_databases.json
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/cluster/status"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s

@@ -1,0 +1,169 @@
+{% extends "_layout.html" %}
+
+{% block content %}
+<!-- PARALLEL DATA RECEIVE & CONSISTENCY VIEWER -->
+<section class="parallel-data-section">
+    <div class="parallel-header glass-panel">
+        <div class="parallel-title">
+            <div class="icon-wrap">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="16 18 22 12 16 6"></polyline>
+                    <polyline points="8 6 2 12 8 18"></polyline>
+                </svg>
+            </div>
+            <div>
+                <h2>Concurrent Data Stream &bull; Both Databases In Parallel</h2>
+                <p class="text-muted">Simultaneous query execution against Site A and Site B ("atetime recive data this two databse")</p>
+            </div>
+        </div>
+
+        <div class="parallel-controls">
+            <span class="sync-badge in-sync" id="sync-status-badge">
+                <span class="sync-icon">&#10003;</span> <span id="sync-status-text">100% In-Sync (Consistent Data)</span>
+            </span>
+            <div class="auto-sync-indicator" title="Continuous background automatic synchronization is active across all databases">
+                <span class="pulsing-dot small"></span>
+                <span class="auto-sync-text">AUTO-SYNC ACTIVE</span>
+            </div>
+            <button class="btn-primary-action" id="btn-quick-test-write" onclick="handleQuickTestWrite()">
+                <span class="btn-icon">&#10010;</span> Write Test Record
+            </button>
+        </div>
+    </div>
+
+    <!-- SIDE-BY-SIDE DATA TABLES -->
+    <div class="parallel-tables-grid" id="parallel-tables-grid">
+        <!-- SITE A TABLE -->
+        <div class="table-card glass-panel">
+            <div class="table-header">
+                <div class="table-title">
+                    <span class="status-indicator online" id="table-dot-a"></span>
+                    <strong>Site A Records (132.154.154.202)</strong>
+                </div>
+                <span class="count-pill" id="table-count-a">0 Records</span>
+            </div>
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Created At</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-site-a">
+                        <tr><td colspan="6" class="loading-cell">Loading records...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- SITE B TABLE -->
+        <div class="table-card glass-panel">
+            <div class="table-header">
+                <div class="table-title">
+                    <span class="status-indicator online" id="table-dot-b"></span>
+                    <strong>Site B Records (192.168.1.206)</strong>
+                </div>
+                <span class="count-pill" id="table-count-b">0 Records</span>
+            </div>
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Created At</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-site-b">
+                        <tr><td colspan="6" class="loading-cell">Loading records...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block modals %}
+<!-- RECORD DETAILS & DELETE MODAL -->
+<div id="details-modal" class="modal-overlay hidden" onclick="handleModalBackdropClick(event)">
+    <div class="modal-card glass-panel" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <div class="modal-title-wrap">
+                <span class="modal-icon">&#128100;</span>
+                <div>
+                    <h3 id="modal-user-email">User Details</h3>
+                    <span class="modal-subtitle" id="modal-user-sync-badge">Cluster Synchronization Status</span>
+                </div>
+            </div>
+            <button class="btn-close-modal" onclick="closeUserDetailsModal()">&times;</button>
+        </div>
+
+        <div class="modal-body">
+            <!-- Dual Node Presence Comparison -->
+            <div class="modal-nodes-comparison">
+                <!-- Site A Node Box -->
+                <div class="node-detail-box" id="modal-box-site-a">
+                    <div class="detail-box-top">
+                        <span class="node-tag primary-tag">SITE A (REMOTE)</span>
+                        <span class="status-indicator online" id="modal-dot-a"></span>
+                    </div>
+                    <div class="detail-fields" id="modal-fields-a">
+                        <div class="field-row"><span class="lbl">ID:</span> <span class="val font-mono" id="val-a-id">-</span></div>
+                        <div class="field-row"><span class="lbl">Name:</span> <span class="val" id="val-a-name">-</span></div>
+                        <div class="field-row"><span class="lbl">Role:</span> <span class="val font-mono" id="val-a-role">-</span></div>
+                        <div class="field-row"><span class="lbl">Sign-in Count:</span> <span class="val font-mono" id="val-a-signins">-</span></div>
+                        <div class="field-row"><span class="lbl">Last Sign-in IP:</span> <span class="val font-mono text-muted" id="val-a-ip">-</span></div>
+                        <div class="field-row"><span class="lbl">Created At:</span> <span class="val font-mono text-muted" id="val-a-created">-</span></div>
+                    </div>
+                </div>
+
+                <!-- Site B Node Box -->
+                <div class="node-detail-box" id="modal-box-site-b">
+                    <div class="detail-box-top">
+                        <span class="node-tag secondary-tag">SITE B (LOCAL)</span>
+                        <span class="status-indicator online" id="modal-dot-b"></span>
+                    </div>
+                    <div class="detail-fields" id="modal-fields-b">
+                        <div class="field-row"><span class="lbl">ID:</span> <span class="val font-mono" id="val-b-id">-</span></div>
+                        <div class="field-row"><span class="lbl">Name:</span> <span class="val" id="val-b-name">-</span></div>
+                        <div class="field-row"><span class="lbl">Role:</span> <span class="val font-mono" id="val-b-role">-</span></div>
+                        <div class="field-row"><span class="lbl">Sign-in Count:</span> <span class="val font-mono" id="val-b-signins">-</span></div>
+                        <div class="field-row"><span class="lbl">Last Sign-in IP:</span> <span class="val font-mono text-muted" id="val-b-ip">-</span></div>
+                        <div class="field-row"><span class="lbl">Created At:</span> <span class="val font-mono text-muted" id="val-b-created">-</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- UUID & Global Info -->
+            <div class="detail-global-box">
+                <div class="field-row">
+                    <span class="lbl">Cluster UUID:</span>
+                    <code class="val font-mono text-cyan" id="modal-global-uuid">-</code>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal-footer">
+            <button type="button" class="btn-sm btn-outline" onclick="closeUserDetailsModal()">Close</button>
+            <button type="button" class="btn-sm btn-danger-action" id="modal-btn-delete-a" onclick="handleModalDeleteNode('site_a')">
+                <span class="btn-icon">&#128465;</span> Delete from Site A Only
+            </button>
+            <button type="button" class="btn-sm btn-danger-action" id="modal-btn-delete-b" onclick="handleModalDeleteNode('site_b')">
+                <span class="btn-icon">&#128465;</span> Delete from Site B Only
+            </button>
+            <button type="button" class="btn-sm btn-outline" id="modal-btn-delete-both" onclick="handleModalDeleteNode('both')">
+                <span class="btn-icon">&#128465;</span> Delete from Both
+            </button>
+        </div>
+    </div>
+</div>
+{% endblock %}
