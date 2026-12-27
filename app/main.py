@@ -216,7 +216,7 @@ async def dashboard_page(request: Request):
             "stored_files": stored_files,
             "active_page": "dashboard",
             "page_heading": "Dashboard",
-            "page_subheading": "Cluster Overview & Quick Navigation",
+            "page_subheading": "Live Node Telemetry & Failover Simulation",
             "title": "Dashboard | Dual-Database High Availability"
         }
     )
@@ -224,64 +224,17 @@ async def dashboard_page(request: Request):
 
 @app.get("/database-nodes", response_class=HTMLResponse)
 async def database_nodes_page(request: Request):
-    user = get_current_user(request)
-    if not user:
-        return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
-    state = refresh_cluster_health()
-    return templates.TemplateResponse(
-        request=request,
-        name="database_nodes.html",
-        context={
-            "user": user,
-            "cluster": state,
-            "active_page": "nodes",
-            "page_heading": "Database Nodes",
-            "page_subheading": "Live Node Telemetry & Failover Simulation",
-            "title": "Database Nodes | High Availability Cluster"
-        }
-    )
+    return RedirectResponse(url="/dashboard", status_code=status.HTTP_302_FOUND)
 
 
 @app.get("/parallel-stream", response_class=HTMLResponse)
 async def parallel_stream_page(request: Request):
-    user = get_current_user(request)
-    if not user:
-        return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
-    state = refresh_cluster_health()
-    return templates.TemplateResponse(
-        request=request,
-        name="parallel_stream.html",
-        context={
-            "user": user,
-            "cluster": state,
-            "active_page": "parallel",
-            "page_heading": "Parallel Stream",
-            "page_subheading": "Concurrent Records Across All Databases",
-            "title": "Parallel Stream | High Availability Cluster"
-        }
-    )
+    return RedirectResponse(url="/dashboard", status_code=status.HTTP_302_FOUND)
 
 
 @app.get("/file-storage", response_class=HTMLResponse)
 async def file_storage_page(request: Request):
-    user = get_current_user(request)
-    if not user:
-        return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
-    state = refresh_cluster_health()
-    stored_files = get_stored_files_list()
-    return templates.TemplateResponse(
-        request=request,
-        name="file_storage.html",
-        context={
-            "user": user,
-            "cluster": state,
-            "stored_files": stored_files,
-            "active_page": "files",
-            "page_heading": "File Storage",
-            "page_subheading": "Synchronized Media & Document Repository",
-            "title": "File Storage | High Availability Cluster"
-        }
-    )
+    return RedirectResponse(url="/dashboard", status_code=status.HTTP_302_FOUND)
 
 
 @app.get("/audit-logs", response_class=HTMLResponse)
@@ -308,22 +261,7 @@ async def audit_logs_page(request: Request):
 
 @app.get("/refresh-health", response_class=HTMLResponse)
 async def refresh_health_page(request: Request):
-    user = get_current_user(request)
-    if not user:
-        return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
-    state = refresh_cluster_health()
-    return templates.TemplateResponse(
-        request=request,
-        name="refresh_health.html",
-        context={
-            "user": user,
-            "cluster": state,
-            "active_page": "health",
-            "page_heading": "Refresh Health",
-            "page_subheading": "Cluster Diagnostics & Sync Status",
-            "title": "Refresh Health | High Availability Cluster"
-        }
-    )
+    return RedirectResponse(url="/dashboard", status_code=status.HTTP_302_FOUND)
 
 
 @app.get("/add-database", response_class=HTMLResponse)
@@ -805,6 +743,71 @@ async def api_simulate_failover(payload: FailoverSimulateRequest, request: Reque
 async def api_audit_logs():
     """Returns recent cluster activity and failover logs."""
     return get_recent_activity_logs(limit=20)
+
+
+@app.get("/api/database/nodes/{node_id}/logs")
+async def api_node_logs(node_id: str, limit: int = 50):
+    """Returns audit/activity logs read directly from a specific database node."""
+    from app.models import LoginLog
+
+    if node_id not in cluster_nodes or node_id not in cluster_state:
+        raise HTTPException(status_code=404, detail=f"Database node '{node_id}' not found.")
+
+    safe_limit = max(1, min(limit, 200))
+    info = cluster_state[node_id]
+    node_name = (info.get("name") or "").strip()
+    node_host = (info.get("host") or "").strip()
+
+    # Build match keywords for logs specifically referencing this database
+    keywords = [k.lower() for k in (node_name, node_host, node_id) if k]
+    if node_id == "site_a":
+        keywords.append("site a")
+    elif node_id == "site_b":
+        keywords.append("site b")
+
+    def matches_node(log_dict: dict) -> bool:
+        haystack = " ".join([
+            str(log_dict.get("source_node") or ""),
+            str(log_dict.get("details") or ""),
+            str(log_dict.get("ip_address") or ""),
+        ]).lower()
+        return any(k in haystack for k in keywords)
+
+    all_logs = []
+    node_error = None
+    if info.get("simulated_offline"):
+        node_error = "Simulated outage is enabled for this database node."
+    else:
+        session = None
+        try:
+            session = cluster_nodes[node_id]["session_maker"]()
+            rows = (
+                session.query(LoginLog)
+                .order_by(LoginLog.id.desc())
+                .limit(safe_limit)
+                .all()
+            )
+            all_logs = [r.to_dict() for r in rows]
+        except Exception as e:
+            node_error = str(e)
+        finally:
+            if session is not None:
+                session.close()
+
+    filtered_logs = [l for l in all_logs if matches_node(l)]
+
+    return {
+        "node_id": node_id,
+        "name": node_name,
+        "host": node_host,
+        "port": info.get("port"),
+        "db": info.get("db"),
+        "is_online": info.get("is_online", False),
+        "latency_ms": info.get("latency_ms", 0),
+        "error": node_error,
+        "node_logs": filtered_logs,
+        "all_logs": all_logs,
+    }
 
 
 @app.post("/api/database/quick-test-user")

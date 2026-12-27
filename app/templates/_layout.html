@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=13">
+    <link rel="stylesheet" href="/static/style.css?v=19">
 </head>
 <body class="dashboard-body has-sidebar">
     <!-- MOBILE SIDEBAR BACKDROP -->
@@ -45,30 +45,6 @@
                 </svg>
                 <span class="sidebar-link-text">Dashboard</span>
             </a>
-            <a href="/database-nodes" class="sidebar-link {{ 'active' if active_page == 'nodes' else '' }}" title="Database Nodes">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
-                    <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
-                    <line x1="6" y1="6" x2="6.01" y2="6"></line>
-                    <line x1="6" y1="18" x2="6.01" y2="18"></line>
-                </svg>
-                <span class="sidebar-link-text">Database Nodes</span>
-            </a>
-            <a href="/parallel-stream" class="sidebar-link {{ 'active' if active_page == 'parallel' else '' }}" title="Parallel Stream">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="16 18 22 12 16 6"></polyline>
-                    <polyline points="8 6 2 12 8 18"></polyline>
-                </svg>
-                <span class="sidebar-link-text">Parallel Stream</span>
-            </a>
-            <a href="/file-storage" class="sidebar-link {{ 'active' if active_page == 'files' else '' }}" title="File Storage">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                    <polyline points="21 15 16 10 5 21"></polyline>
-                </svg>
-                <span class="sidebar-link-text">File Storage</span>
-            </a>
             <a href="/audit-logs" class="sidebar-link {{ 'active' if active_page == 'audit' else '' }}" title="Audit Logs">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -87,13 +63,6 @@
                     <line x1="8" y1="12" x2="16" y2="12"></line>
                 </svg>
                 <span class="sidebar-link-text">Add Database</span>
-            </a>
-            <a href="/refresh-health" class="sidebar-link {{ 'active' if active_page == 'health' else '' }}" title="Refresh Health">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="23 4 23 10 17 10"></polyline>
-                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-                </svg>
-                <span class="sidebar-link-text">Refresh Health</span>
             </a>
         </nav>
 

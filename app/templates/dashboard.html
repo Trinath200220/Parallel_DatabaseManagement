@@ -1,16 +1,36 @@
 {% extends "_layout.html" %}
 
+{% block main_class %}exec-dashboard{% endblock %}
+
 {% block content %}
-<!-- GLOBAL FAILOVER NOTIFICATION BANNER -->
-<div id="failover-live-banner" class="failover-banner {{ 'warning' if not cluster.site_a.is_online else 'info' }}">
+{% set nodes = cluster.nodes if cluster.nodes else [cluster.site_a, cluster.site_b] %}
+{% set ns = namespace(online=0, offline=0, lat_sum=0.0, lat_cnt=0, max_users=0) %}
+{% for n in nodes %}
+    {% if n.is_online %}
+        {% set ns.online = ns.online + 1 %}
+        {% set ns.lat_sum = ns.lat_sum + (n.latency_ms|float) %}
+        {% set ns.lat_cnt = ns.lat_cnt + 1 %}
+        {% if (n.user_count|int) > ns.max_users %}
+            {% set ns.max_users = n.user_count|int %}
+        {% endif %}
+    {% else %}
+        {% set ns.offline = ns.offline + 1 %}
+    {% endif %}
+{% endfor %}
+{% set avg_lat = ('%.1f' % (ns.lat_sum / ns.lat_cnt)) if ns.lat_cnt > 0 else '0.0' %}
+{% set standby_count = (nodes|length - 1) if (nodes|length > 0) else 0 %}
+{% set all_online = (ns.offline == 0) %}
+
+<!-- AUTO-SHOWN ONLY DURING FAILOVER / DEGRADED STATE -->
+<div id="failover-live-banner" class="failover-banner {{ 'warning' if not cluster.site_a.is_online or not cluster.site_b.is_online else 'info' }}">
     <div class="banner-left">
-        <span class="banner-icon">{{ '⚠️' if not cluster.site_a.is_online else '🛡️' }}</span>
+        <span class="banner-icon">{{ '⚠️' if not all_online else '🛡️' }}</span>
         <div class="banner-text">
             <strong id="failover-banner-title">
-                {{ 'FAILOVER ACTIVE: Traffic automatically rerouted to Site B' if not cluster.site_a.is_online else 'CLUSTER STATUS: High Availability Active-Active Ready' }}
+                {{ 'FAILOVER ACTIVE: Traffic automatically rerouted' if not cluster.site_a.is_online else 'CLUSTER STATUS: High Availability Active-Active Ready' }}
             </strong>
             <p id="failover-banner-desc">
-                {{ 'Site A is offline. The application continues operating seamlessly on Site B without service disruption.' if not cluster.site_a.is_online else 'Both PostgreSQL databases are online and synchronized. Reads query primary; writes commit concurrently to both.' }}
+                {{ 'A database node is offline. The application continues operating seamlessly on healthy nodes.' if not all_online else 'All PostgreSQL databases are online and synchronized.' }}
             </p>
         </div>
     </div>
@@ -21,140 +41,743 @@
     </div>
 </div>
 
-<!-- CLUSTER SUMMARY KPIs -->
-<section class="overview-kpis-section">
-    <div class="section-header">
-        <div class="section-title-wrap">
-            <h2>Cluster Overview</h2>
-            <span class="nodes-count-tag" id="cluster-nodes-count">{{ cluster.nodes|length if cluster.nodes else 2 }} Nodes</span>
+<!-- ROW 1: EXECUTIVE KPI STATUS STRIP -->
+<section class="exec-kpi-strip" aria-label="Cluster Summary">
+    <div class="exec-kpi-card">
+        <div class="exec-kpi-icon kpi-blue">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="3" width="20" height="8" rx="2"></rect>
+                <rect x="2" y="13" width="20" height="8" rx="2"></rect>
+                <line x1="6" y1="7" x2="6.01" y2="7"></line>
+                <line x1="6" y1="17" x2="6.01" y2="17"></line>
+            </svg>
         </div>
-        <span class="live-tag"><span class="pulsing-dot small"></span> LIVE TELEMETRY</span>
+        <div class="exec-kpi-body">
+            <span class="exec-kpi-label">Total Nodes</span>
+            <strong class="exec-kpi-value" id="kpi-total-nodes">{{ nodes|length }}</strong>
+        </div>
     </div>
 
-    <div class="overview-kpi-grid">
-        <div class="stat-box metric-card glass-panel">
-            <span class="stat-label">Active Primary Node</span>
-            <span class="stat-value text-emerald">{{ cluster.active_primary }}</span>
+    <div class="exec-kpi-card">
+        <div class="exec-kpi-icon kpi-green-solid">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5">
+                <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
         </div>
-        <div class="stat-box metric-card glass-panel">
-            <span class="stat-label">Site A Latency</span>
-            <span class="stat-value text-cyan">{{ (cluster.site_a.latency_ms ~ ' ms') if cluster.site_a.is_online else 'OFFLINE' }}</span>
+        <div class="exec-kpi-body">
+            <span class="exec-kpi-label">Online</span>
+            <strong class="exec-kpi-value" id="kpi-online-nodes">{{ ns.online }}</strong>
         </div>
-        <div class="stat-box metric-card glass-panel">
-            <span class="stat-label">Site B Latency</span>
-            <span class="stat-value text-cyan">{{ (cluster.site_b.latency_ms ~ ' ms') if cluster.site_b.is_online else 'OFFLINE' }}</span>
+    </div>
+
+    <div class="exec-kpi-card">
+        <div class="exec-kpi-icon {{ 'kpi-red-solid' if ns.offline > 0 else 'kpi-slate-solid' }}" id="kpi-offline-icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
         </div>
-        <div class="stat-box metric-card glass-panel">
-            <span class="stat-label">User Records (Primary)</span>
-            <span class="stat-value">{{ cluster.site_a.user_count if cluster.site_a.is_online else cluster.site_b.user_count }}</span>
+        <div class="exec-kpi-body">
+            <span class="exec-kpi-label">Offline</span>
+            <strong class="exec-kpi-value" id="kpi-offline-nodes">{{ ns.offline }}</strong>
         </div>
-        <div class="stat-box metric-card glass-panel">
-            <span class="stat-label">Total Stored Files</span>
-            <span class="stat-value text-cyan" id="metric-total-files">{{ stored_files|length if stored_files else 0 }}</span>
+    </div>
+
+    <div class="exec-kpi-card exec-kpi-wide">
+        <div class="exec-kpi-icon kpi-indigo">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+            </svg>
         </div>
-        <div class="stat-box metric-card glass-panel">
-            <span class="stat-label">Recent Audit Events</span>
-            <span class="stat-value">{{ recent_logs|length if recent_logs else 0 }}</span>
+        <div class="exec-kpi-body">
+            <span class="exec-kpi-label">PostgreSQL HA</span>
+            <span class="exec-kpi-sub" id="kpi-ha-sub">Primary: 1 | Standby: {{ standby_count }}</span>
+            <span class="exec-pill {{ 'pill-green' if all_online else 'pill-amber' }}" id="kpi-ha-pill">{{ 'Healthy' if all_online else 'Failover' }}</span>
+        </div>
+    </div>
+
+    <div class="exec-kpi-card exec-kpi-wide">
+        <div class="exec-kpi-icon kpi-blue-gear">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+        </div>
+        <div class="exec-kpi-body">
+            <span class="exec-kpi-label">Auto-Sync Engine</span>
+            <span class="exec-kpi-sub" id="kpi-sync-sub">{{ ns.online }}/{{ nodes|length }} Active</span>
+            <span class="exec-pill {{ 'pill-green' if all_online else 'pill-amber' }}" id="kpi-sync-pill">{{ 'Healthy' if all_online else 'Degraded' }}</span>
+        </div>
+    </div>
+
+    <div class="exec-kpi-card exec-kpi-wide">
+        <div class="exec-kpi-icon kpi-cyan">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="5" r="2.5"></circle>
+                <circle cx="5" cy="18" r="2.5"></circle>
+                <circle cx="19" cy="18" r="2.5"></circle>
+                <line x1="10.6" y1="7.1" x2="6.4" y2="15.9"></line>
+                <line x1="13.4" y1="7.1" x2="17.6" y2="15.9"></line>
+                <line x1="7.5" y1="18" x2="16.5" y2="18"></line>
+            </svg>
+        </div>
+        <div class="exec-kpi-body">
+            <span class="exec-kpi-label">Network Latency</span>
+            <span class="exec-kpi-sub" id="kpi-latency-sub">Avg Latency: {{ avg_lat }} ms</span>
+            <span class="exec-pill pill-teal" id="kpi-latency-pill">Stable</span>
+        </div>
+    </div>
+
+    <div class="exec-kpi-card exec-kpi-health {{ 'health-ok' if all_online else 'health-warn' }}" id="kpi-health-card">
+        <div class="exec-kpi-icon {{ 'kpi-green-shield' if all_online else 'kpi-amber-shield' }}" id="kpi-health-icon">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <polyline points="9 12 11 14 15 10"></polyline>
+            </svg>
+        </div>
+        <div class="exec-kpi-body">
+            <span class="exec-kpi-label">System Health</span>
+            <strong class="exec-kpi-status" id="kpi-health-text">{{ 'Operational' if all_online else 'Failover' }}</strong>
+        </div>
+    </div>
+</section>
+
+<!-- ROW 2: DATABASE NODES OVERVIEW -->
+<section class="exec-panel">
+    <div class="exec-panel-header">
+        <div class="exec-panel-title">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="3" width="20" height="8" rx="2"></rect>
+                <rect x="2" y="13" width="20" height="8" rx="2"></rect>
+                <line x1="6" y1="7" x2="6.01" y2="7"></line>
+                <line x1="6" y1="17" x2="6.01" y2="17"></line>
+            </svg>
+            <h2>Database Nodes Overview (<span id="cluster-nodes-count">{{ nodes|length }} Nodes</span>)</h2>
+        </div>
+        <div class="exec-panel-actions">
+            <span class="exec-live-badge"><span class="pulsing-dot small"></span> LIVE 3S</span>
+            <a href="/add-database" class="exec-btn-add">
+                <span>&#10010;</span> Add Database
+            </a>
+        </div>
+    </div>
+
+    <div class="exec-panel-body">
+        <div class="server-cards-grid exec-nodes-grid" id="server-cards-grid">
+            <!-- SITE A CARD -->
+            <article class="server-card glass-panel {{ 'card-offline' if not cluster.site_a.is_online else '' }}" id="card-site-a">
+                <div class="card-top">
+                    <div class="node-meta">
+                        <span class="node-tag primary-tag">PRIMARY (REMOTE)</span>
+                        <h3>Site A Database</h3>
+                        <code class="node-address">132.154.154.202:5432 &bull; demobariflo_db</code>
+                    </div>
+                    <div class="status-pill {{ 'online' if cluster.site_a.is_online else 'offline' }}" id="status-badge-a">
+                        <span class="status-light"></span>
+                        <span class="status-text" id="status-text-a">{{ 'ONLINE' if cluster.site_a.is_online else 'STOPPED' }}</span>
+                    </div>
+                </div>
+
+                <div class="card-stats">
+                    <div class="stat-box">
+                        <span class="stat-label">Response Time</span>
+                        <span class="stat-value" id="val-latency-a">{{ cluster.site_a.latency_ms ~ ' ms' if cluster.site_a.is_online else 'OFFLINE' }}</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">User Records</span>
+                        <span class="stat-value" id="val-records-a">{{ cluster.site_a.user_count if cluster.site_a.is_online else 'OFFLINE' }}</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Queries Handled</span>
+                        <span class="stat-value" id="val-queries-a">{{ cluster.site_a.query_count }}</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Stored Files</span>
+                        <span class="stat-value" id="val-files-a" title="{{ 'Files synced across cluster' if cluster.site_a.is_online else 'Node stopped - files preserved on active node' }}">{{ (cluster.site_a.file_count ~ ' Files') if cluster.site_a.is_online else 'Node Stopped' }}</span>
+                    </div>
+                </div>
+
+                <div class="card-actions">
+                    <div class="action-desc">
+                        <strong>Simulate Site A Disconnect / Stop</strong>
+                        <p>Stops Site A traffic; triggers instant failover.</p>
+                    </div>
+                    <button class="btn-toggle {{ 'active-off' if cluster.site_a.simulated_offline else '' }}"
+                            id="toggle-sim-a"
+                            onclick="toggleSimulatedFailover('site_a')">
+                        {{ 'Restore Site A' if cluster.site_a.simulated_offline else 'Disconnect' }}
+                    </button>
+                </div>
+            </article>
+
+            <!-- SITE B CARD -->
+            <article class="server-card glass-panel {{ 'card-offline' if not cluster.site_b.is_online else '' }}" id="card-site-b">
+                <div class="card-top">
+                    <div class="node-meta">
+                        <span class="node-tag secondary-tag">FAILOVER (LOCAL)</span>
+                        <h3>Site B Database</h3>
+                        <code class="node-address">192.168.1.206:5432 &bull; siteb_database</code>
+                    </div>
+                    <div class="status-pill {{ 'online' if cluster.site_b.is_online else 'offline' }}" id="status-badge-b">
+                        <span class="status-light"></span>
+                        <span class="status-text" id="status-text-b">{{ 'ONLINE' if cluster.site_b.is_online else 'STOPPED' }}</span>
+                    </div>
+                </div>
+
+                <div class="card-stats">
+                    <div class="stat-box">
+                        <span class="stat-label">Response Time</span>
+                        <span class="stat-value" id="val-latency-b">{{ cluster.site_b.latency_ms ~ ' ms' if cluster.site_b.is_online else 'OFFLINE' }}</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">User Records</span>
+                        <span class="stat-value" id="val-records-b">{{ cluster.site_b.user_count if cluster.site_b.is_online else 'OFFLINE' }}</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Queries Handled</span>
+                        <span class="stat-value" id="val-queries-b">{{ cluster.site_b.query_count }}</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-label">Stored Files</span>
+                        <span class="stat-value" id="val-files-b" title="{{ 'Files synced across cluster' if cluster.site_b.is_online else 'Node stopped - files preserved on active node' }}">{{ (cluster.site_b.file_count ~ ' Files') if cluster.site_b.is_online else 'Node Stopped' }}</span>
+                    </div>
+                </div>
+
+                <div class="card-actions">
+                    <div class="action-desc">
+                        <strong>Simulate Site B Disconnect / Stop</strong>
+                        <p>Stops Site B traffic; runs on Primary.</p>
+                    </div>
+                    <button class="btn-toggle {{ 'active-off' if cluster.site_b.simulated_offline else '' }}"
+                            id="toggle-sim-b"
+                            onclick="toggleSimulatedFailover('site_b')">
+                        {{ 'Restore Site B' if cluster.site_b.simulated_offline else 'Disconnect' }}
+                    </button>
+                </div>
+            </article>
         </div>
     </div>
 </section>
 
-<!-- QUICK PAGE NAVIGATION -->
-<section class="quick-pages-section">
-    <div class="section-header">
-        <h2>Explore Cluster Modules</h2>
+<!-- ROW 3: NODES - HEALTH & SYNC UTILIZATION -->
+<section class="exec-panel">
+    <div class="exec-panel-header">
+        <div class="exec-panel-title">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+            <h2>Nodes &ndash; Health &amp; Resource Utilization</h2>
+        </div>
     </div>
 
-    <div class="quick-pages-grid">
-        <a href="/database-nodes" class="quick-page-card glass-panel">
-            <div class="quick-page-icon icon-blue">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
-                    <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
-                    <line x1="6" y1="6" x2="6.01" y2="6"></line>
-                    <line x1="6" y1="18" x2="6.01" y2="18"></line>
-                </svg>
-            </div>
-            <div class="quick-page-body">
-                <h3>Database Nodes</h3>
-                <p>Live Site A, Site B &amp; addon telemetry, latency metrics, and disconnect failover simulation.</p>
-            </div>
-            <span class="quick-page-arrow">&rarr;</span>
-        </a>
+    <div class="exec-panel-body">
+        <div class="exec-health-grid" id="exec-health-grid">
+            {% for n in nodes %}
+            {% set is_primary = (loop.index0 == 0 and n.is_online) or (cluster.active_primary and n.name.split(' ')[0] in cluster.active_primary and ('Site A' in cluster.active_primary and n.id == 'site_a' or 'Site B' in cluster.active_primary and n.id == 'site_b')) %}
+            {% set avail_pct = 100 if n.is_online else 0 %}
+            {% set lat_pct = [100, ((n.latency_ms|float) / 2.5)|round|int]|min if n.is_online else 0 %}
+            {% set sync_pct = ((n.user_count|int) * 100 // ns.max_users) if (n.is_online and ns.max_users > 0) else (100 if n.is_online else 0) %}
+            <div class="exec-health-card {{ 'is-offline' if not n.is_online else '' }}">
+                <div class="ehc-top">
+                    <div class="ehc-icon {{ 'ehc-primary' if n.id == 'site_a' else ('ehc-standby' if n.id == 'site_b' else 'ehc-addon') }}">
+                        {% if n.id == 'site_a' %}
+                        <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor">
+                            <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-1h14v1z"/>
+                        </svg>
+                        {% else %}
+                        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2">
+                            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                        </svg>
+                        {% endif %}
+                    </div>
+                    <div class="ehc-meta">
+                        <strong>{{ n.name }}</strong>
+                        <span class="ehc-role {{ 'role-primary' if n.id == 'site_a' else 'role-standby' }}">
+                            {{ 'Primary' if n.id == 'site_a' else ('Standby' if n.id == 'site_b' else 'Replica') }}
+                        </span>
+                        <span class="ehc-status {{ 'status-on' if n.is_online else 'status-off' }}">
+                            <span class="status-light"></span> {{ 'Online' if n.is_online else 'Offline' }}
+                        </span>
+                    </div>
+                </div>
 
-        <a href="/parallel-stream" class="quick-page-card glass-panel">
-            <div class="quick-page-icon icon-emerald">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="16 18 22 12 16 6"></polyline>
-                    <polyline points="8 6 2 12 8 18"></polyline>
-                </svg>
+                <div class="ehc-bars">
+                    <div class="ehc-bar-row">
+                        <span class="ehc-bar-label">CPU</span>
+                        <div class="ehc-track"><div class="ehc-fill fill-green" style="width: {{ n.cpu_percent if n.cpu_percent is defined and n.cpu_percent is not none else 0 }}%"></div></div>
+                        <span class="ehc-bar-val">{{ (n.cpu_percent ~ '%') if n.cpu_percent is defined and n.cpu_percent is not none else 'N/A' }}</span>
+                    </div>
+                    <div class="ehc-bar-row">
+                        <span class="ehc-bar-label">RAM</span>
+                        <div class="ehc-track"><div class="ehc-fill fill-blue" style="width: {{ n.ram_percent if n.ram_percent is defined and n.ram_percent is not none else 0 }}%"></div></div>
+                        <span class="ehc-bar-val">{{ (n.ram_percent ~ '%') if n.ram_percent is defined and n.ram_percent is not none else 'N/A' }}</span>
+                    </div>
+                    <div class="ehc-bar-row">
+                        <span class="ehc-bar-label">Disk</span>
+                        <div class="ehc-track"><div class="ehc-fill fill-amber" style="width: {{ n.disk_percent if n.disk_percent is defined and n.disk_percent is not none else 0 }}%"></div></div>
+                        <span class="ehc-bar-val">{{ (n.disk_percent ~ '%') if n.disk_percent is defined and n.disk_percent is not none else 'N/A' }}</span>
+                    </div>
+                </div>
+                <div class="ehc-sql-stats">
+                    <span>Conn: <strong>{{ (n.connections_used ~ '/' ~ n.connections_max) if n.connections_used is not none and n.connections_max is not none else '—' }}</strong></span>
+                    <span>DB: <strong>{{ (n.db_size_mb ~ ' MB') if n.db_size_mb is not none else '—' }}</strong></span>
+                    <span>Hit: <strong>{{ (n.cache_hit_pct ~ '%') if n.cache_hit_pct is not none else '—' }}</strong></span>
+                </div>
             </div>
-            <div class="quick-page-body">
-                <h3>Parallel Stream</h3>
-                <p>Compare records side-by-side across databases in real time and run quick dual-write tests.</p>
-            </div>
-            <span class="quick-page-arrow">&rarr;</span>
-        </a>
-
-        <a href="/file-storage" class="quick-page-card glass-panel">
-            <div class="quick-page-icon icon-cyan">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                    <polyline points="21 15 16 10 5 21"></polyline>
-                </svg>
-            </div>
-            <div class="quick-page-body">
-                <h3>File Storage</h3>
-                <p>Upload images &amp; documents synchronized across cluster nodes with database path tracking.</p>
-            </div>
-            <span class="quick-page-arrow">&rarr;</span>
-        </a>
-
-        <a href="/audit-logs" class="quick-page-card glass-panel">
-            <div class="quick-page-icon icon-indigo">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                    <polyline points="14 2 14 8 20 8"></polyline>
-                    <line x1="16" y1="13" x2="8" y2="13"></line>
-                    <line x1="16" y1="17" x2="8" y2="17"></line>
-                </svg>
-            </div>
-            <div class="quick-page-body">
-                <h3>Audit Logs</h3>
-                <p>Track logins, failover events, dual-writes, sync operations, and node actions in real time.</p>
-            </div>
-            <span class="quick-page-arrow">&rarr;</span>
-        </a>
-
-        <a href="/add-database" class="quick-page-card glass-panel">
-            <div class="quick-page-icon icon-emerald">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="12" y1="8" x2="12" y2="16"></line>
-                    <line x1="8" y1="12" x2="16" y2="12"></line>
-                </svg>
-            </div>
-            <div class="quick-page-body">
-                <h3>Add Database</h3>
-                <p>Attach another PostgreSQL node with live connection testing and automatic schema sync.</p>
-            </div>
-            <span class="quick-page-arrow">&rarr;</span>
-        </a>
-
-        <a href="/refresh-health" class="quick-page-card glass-panel">
-            <div class="quick-page-icon icon-amber">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="23 4 23 10 17 10"></polyline>
-                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
-                </svg>
-            </div>
-            <div class="quick-page-body">
-                <h3>Refresh Health</h3>
-                <p>Run on-demand cluster health checks, view sync results, and inspect failover status.</p>
-            </div>
-            <span class="quick-page-arrow">&rarr;</span>
-        </a>
+            {% endfor %}
+        </div>
+        <p class="ehc-agent-note" id="ehc-agent-note">
+            Real OS CPU / RAM / Disk metrics auto-load from <code>metrics_agent.py</code> (port <code>9105</code>) or <code>node_exporter</code> (port <code>9100</code>) on each DB server. Live PostgreSQL stats above are queried directly over port <code>5432</code>.
+        </p>
     </div>
 </section>
+
+<!-- ROW 4: REPLICATION TABLE & FAILOVER FSM -->
+<div class="exec-bottom-split">
+    <!-- LEFT: POSTGRESQL HA & REPLICATION -->
+    <section class="exec-panel">
+        <div class="exec-panel-header">
+            <div class="exec-panel-title">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                </svg>
+                <h2>PostgreSQL HA &amp; Replication</h2>
+            </div>
+        </div>
+        <div class="exec-panel-body exec-panel-table-body">
+            <div class="table-responsive">
+                <table class="data-table exec-rep-table">
+                    <thead>
+                        <tr>
+                            <th>Role</th>
+                            <th>Node</th>
+                            <th>IP Address</th>
+                            <th>Status</th>
+                            <th>Latency</th>
+                        </tr>
+                    </thead>
+                    <tbody id="exec-replication-tbody">
+                        {% for n in nodes %}
+                        {% set is_p = (n.id == 'site_a' and 'Site A' in cluster.active_primary) or (n.id == 'site_b' and 'Site B' in cluster.active_primary) %}
+                        <tr>
+                            <td>
+                                <span class="rep-role-cell">
+                                    {% if is_p %}<span class="crown-icon">&#128081;</span> Primary{% else %}<span class="db-dot-icon">&#128451;</span> Standby {{ loop.index0 }}{% endif %}
+                                </span>
+                            </td>
+                            <td><strong>{{ n.name }}</strong></td>
+                            <td class="font-mono text-muted">{{ n.host }}</td>
+                            <td>
+                                {% if not n.is_online %}
+                                    <span class="rep-badge rep-offline">Offline</span>
+                                {% elif is_p %}
+                                    <span class="rep-badge rep-active">Active</span>
+                                {% else %}
+                                    <span class="rep-badge rep-streaming">Streaming</span>
+                                {% endif %}
+                            </td>
+                            <td class="font-mono">{{ (n.latency_ms ~ ' ms') if n.is_online else '—' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- RIGHT: FSM - AUTOMATIC FAILOVER & RECOVERY -->
+    <section class="exec-panel">
+        <div class="exec-panel-header">
+            <div class="exec-panel-title">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="18" cy="5" r="3"></circle>
+                    <circle cx="6" cy="12" r="3"></circle>
+                    <circle cx="18" cy="19" r="3"></circle>
+                    <line x1="8.6" y1="13.5" x2="15.4" y2="17.5"></line>
+                    <line x1="15.4" y1="6.5" x2="8.6" y2="10.5"></line>
+                </svg>
+                <h2>FSM &ndash; Automatic Failover &amp; Recovery</h2>
+            </div>
+        </div>
+        <div class="exec-panel-body exec-fsm-body">
+            <div class="fsm-flow" id="fsm-flow">
+                <div class="fsm-node fsm-green {{ 'fsm-current' if all_online else '' }}" id="fsm-normal">
+                    <div class="fsm-circle">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                    </div>
+                    <strong>Normal</strong>
+                    <span>(Operating)</span>
+                </div>
+                <span class="fsm-arrow">&rarr;</span>
+                <div class="fsm-node fsm-amber" id="fsm-detect">
+                    <div class="fsm-circle">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+                        </svg>
+                    </div>
+                    <strong>Failure Detection</strong>
+                    <span>(&le; 5 s)</span>
+                </div>
+                <span class="fsm-arrow">&rarr;</span>
+                <div class="fsm-node fsm-purple {{ 'fsm-current' if not cluster.site_a.is_online else '' }}" id="fsm-failover">
+                    <div class="fsm-circle">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9"></path>
+                        </svg>
+                    </div>
+                    <strong>Automatic Failover</strong>
+                    <span>(Instant)</span>
+                </div>
+                <span class="fsm-arrow">&rarr;</span>
+                <div class="fsm-node fsm-sky {{ 'fsm-current' if not all_online and ns.online > 0 else '' }}" id="fsm-continuity">
+                    <div class="fsm-circle">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                            <polygon points="7 5 19 12 7 19 7 5"></polygon>
+                        </svg>
+                    </div>
+                    <strong>Service Continuity</strong>
+                    <span>(Running)</span>
+                </div>
+                <span class="fsm-arrow">&rarr;</span>
+                <div class="fsm-node fsm-teal" id="fsm-recovery">
+                    <div class="fsm-circle">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <polyline points="23 4 23 10 17 10"></polyline>
+                            <polyline points="1 20 1 14 7 14"></polyline>
+                            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                        </svg>
+                    </div>
+                    <strong>Recovery &amp; Re-sync</strong>
+                    <span>(Auto-Sync)</span>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script>
+    (function () {
+        function esc(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+
+        async function refreshExecutiveWidgets() {
+            try {
+                const res = await fetch('/api/cluster/status');
+                if (!res.ok) return;
+                const state = await res.json();
+                const nodes = state.nodes || [state.site_a, state.site_b].filter(Boolean);
+                const online = nodes.filter(n => n.is_online).length;
+                const offline = nodes.length - online;
+                const allOnline = offline === 0 && nodes.length > 0;
+                const onlineLats = nodes.filter(n => n.is_online).map(n => Number(n.latency_ms) || 0);
+                const avgLat = onlineLats.length ? (onlineLats.reduce((a, b) => a + b, 0) / onlineLats.length).toFixed(1) : '0.0';
+                const maxUsers = Math.max(0, ...nodes.filter(n => n.is_online).map(n => Number(n.user_count) || 0));
+
+                // Row 1 KPI strip
+                const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+                setText('kpi-total-nodes', nodes.length);
+                setText('kpi-online-nodes', online);
+                setText('kpi-offline-nodes', offline);
+                setText('kpi-ha-sub', `Primary: 1 | Standby: ${Math.max(0, nodes.length - 1)}`);
+                setText('kpi-sync-sub', `${online}/${nodes.length} Active`);
+                setText('kpi-latency-sub', `Avg Latency: ${avgLat} ms`);
+                setText('kpi-health-text', allOnline ? 'Operational' : (online > 0 ? 'Failover' : 'Outage'));
+
+                const offIcon = document.getElementById('kpi-offline-icon');
+                if (offIcon) offIcon.className = 'exec-kpi-icon ' + (offline > 0 ? 'kpi-red-solid' : 'kpi-slate-solid');
+
+                const haPill = document.getElementById('kpi-ha-pill');
+                if (haPill) { haPill.className = 'exec-pill ' + (allOnline ? 'pill-green' : 'pill-amber'); haPill.textContent = allOnline ? 'Healthy' : 'Failover'; }
+                const syncPill = document.getElementById('kpi-sync-pill');
+                if (syncPill) { syncPill.className = 'exec-pill ' + (allOnline ? 'pill-green' : 'pill-amber'); syncPill.textContent = allOnline ? 'Healthy' : 'Degraded'; }
+
+                const latPill = document.getElementById('kpi-latency-pill');
+                if (latPill) {
+                    const high = Number(avgLat) > 150;
+                    latPill.className = 'exec-pill ' + (high ? 'pill-amber' : 'pill-teal');
+                    latPill.textContent = high ? 'Moderate' : 'Stable';
+                }
+
+                const hCard = document.getElementById('kpi-health-card');
+                const hIcon = document.getElementById('kpi-health-icon');
+                if (hCard) hCard.className = 'exec-kpi-card exec-kpi-health ' + (allOnline ? 'health-ok' : 'health-warn');
+                if (hIcon) hIcon.className = 'exec-kpi-icon ' + (allOnline ? 'kpi-green-shield' : 'kpi-amber-shield');
+
+                // Row 3 Health Bars
+                const hGrid = document.getElementById('exec-health-grid');
+                if (hGrid) {
+                    hGrid.innerHTML = nodes.map(n => {
+                        const isA = n.id === 'site_a';
+                        const isB = n.id === 'site_b';
+                        const cpuPct = (n.cpu_percent !== undefined && n.cpu_percent !== null) ? Number(n.cpu_percent) : null;
+                        const ramPct = (n.ram_percent !== undefined && n.ram_percent !== null) ? Number(n.ram_percent) : null;
+                        const diskPct = (n.disk_percent !== undefined && n.disk_percent !== null) ? Number(n.disk_percent) : null;
+                        const iconSvg = isA
+                            ? `<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-1h14v1z"/></svg>`
+                            : `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>`;
+                        return `
+                        <div class="exec-health-card ${n.is_online ? '' : 'is-offline'}">
+                            <div class="ehc-top">
+                                <div class="ehc-icon ${isA ? 'ehc-primary' : (isB ? 'ehc-standby' : 'ehc-addon')}">${iconSvg}</div>
+                                <div class="ehc-meta">
+                                    <strong>${esc(n.name)}</strong>
+                                    <span class="ehc-role ${isA ? 'role-primary' : 'role-standby'}">${isA ? 'Primary' : (isB ? 'Standby' : 'Replica')}</span>
+                                    <span class="ehc-status ${n.is_online ? 'status-on' : 'status-off'}"><span class="status-light"></span> ${n.is_online ? 'Online' : 'Offline'}</span>
+                                </div>
+                            </div>
+                            <div class="ehc-bars">
+                                <div class="ehc-bar-row"><span class="ehc-bar-label">CPU</span><div class="ehc-track"><div class="ehc-fill fill-green" style="width:${cpuPct ?? 0}%"></div></div><span class="ehc-bar-val">${cpuPct !== null ? cpuPct + '%' : 'N/A'}</span></div>
+                                <div class="ehc-bar-row"><span class="ehc-bar-label">RAM</span><div class="ehc-track"><div class="ehc-fill fill-blue" style="width:${ramPct ?? 0}%"></div></div><span class="ehc-bar-val">${ramPct !== null ? ramPct + '%' : 'N/A'}</span></div>
+                                <div class="ehc-bar-row"><span class="ehc-bar-label">Disk</span><div class="ehc-track"><div class="ehc-fill fill-amber" style="width:${diskPct ?? 0}%"></div></div><span class="ehc-bar-val">${diskPct !== null ? diskPct + '%' : 'N/A'}</span></div>
+                            </div>
+                            <div class="ehc-sql-stats">
+                                <span>Conn: <strong>${(n.connections_used != null && n.connections_max != null) ? `${n.connections_used}/${n.connections_max}` : '—'}</strong></span>
+                                <span>DB: <strong>${n.db_size_mb != null ? `${n.db_size_mb} MB` : '—'}</strong></span>
+                                <span>Hit: <strong>${n.cache_hit_pct != null ? `${n.cache_hit_pct}%` : '—'}</strong></span>
+                            </div>
+                        </div>`;
+                    }).join('');
+                    const noteEl = document.getElementById('ehc-agent-note');
+                    if (noteEl) {
+                        const anyMissing = nodes.some(n => n.metrics_source === 'none' || n.cpu_percent == null);
+                        noteEl.style.display = anyMissing ? 'block' : 'none';
+                    }
+                }
+
+                // Row 4 Left: Replication Table
+                const tbody = document.getElementById('exec-replication-tbody');
+                if (tbody) {
+                    const activeStr = state.active_primary || '';
+                    tbody.innerHTML = nodes.map((n, idx) => {
+                        const isP = (n.id === 'site_a' && activeStr.includes('Site A')) || (n.id === 'site_b' && activeStr.includes('Site B'));
+                        const badge = !n.is_online
+                            ? '<span class="rep-badge rep-offline">Offline</span>'
+                            : (isP ? '<span class="rep-badge rep-active">Active</span>' : '<span class="rep-badge rep-streaming">Streaming</span>');
+                        const roleHtml = isP ? '<span class="crown-icon">&#128081;</span> Primary' : `<span class="db-dot-icon">&#128451;</span> Standby ${idx}`;
+                        return `
+                        <tr>
+                            <td><span class="rep-role-cell">${roleHtml}</span></td>
+                            <td><strong>${esc(n.name)}</strong></td>
+                            <td class="font-mono text-muted">${esc(n.host)}</td>
+                            <td>${badge}</td>
+                            <td class="font-mono">${n.is_online ? esc(n.latency_ms) + ' ms' : '—'}</td>
+                        </tr>`;
+                    }).join('');
+                }
+
+                // Row 4 Right: FSM Highlight
+                const fsmNormal = document.getElementById('fsm-normal');
+                const fsmFailover = document.getElementById('fsm-failover');
+                const fsmCont = document.getElementById('fsm-continuity');
+                if (fsmNormal) fsmNormal.classList.toggle('fsm-current', allOnline);
+                if (fsmFailover) fsmFailover.classList.toggle('fsm-current', !state.site_a?.is_online);
+                if (fsmCont) fsmCont.classList.toggle('fsm-current', !allOnline && online > 0);
+            } catch (_) {}
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            refreshExecutiveWidgets();
+            setInterval(refreshExecutiveWidgets, 3500);
+
+            // Click delegation: open node logs popup only from Database Nodes Overview cards
+            const cardsGrid = document.getElementById('server-cards-grid');
+            if (cardsGrid) {
+                cardsGrid.addEventListener('click', (e) => {
+                    if (e.target.closest('button, a')) return;
+                    const card = e.target.closest('.server-card');
+                    if (!card) return;
+                    const rawId = card.id || '';
+                    let nodeId = null;
+                    if (rawId === 'card-site-a') nodeId = 'site_a';
+                    else if (rawId === 'card-site-b') nodeId = 'site_b';
+                    else if (rawId.startsWith('card-')) nodeId = rawId.slice(5);
+                    if (nodeId) openNodeLogsModal(nodeId);
+                });
+            }
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') closeNodeLogsModal();
+            });
+        });
+
+        let _nodeLogsState = { nodeId: null, data: null };
+
+        function _renderNodeLogsTable() {
+            const tbody = document.getElementById('node-logs-tbody');
+            const errBox = document.getElementById('node-logs-error');
+            const search = (document.getElementById('node-logs-search')?.value || '').trim().toLowerCase();
+            const d = _nodeLogsState.data;
+            if (!tbody || !d) return;
+
+            if (d.error) {
+                errBox.textContent = 'Node unavailable: ' + d.error;
+                errBox.classList.remove('hidden');
+            } else {
+                errBox.classList.add('hidden');
+                errBox.textContent = '';
+            }
+
+            const sourceList = d.node_logs || [];
+            const filtered = search
+                ? sourceList.filter(l =>
+                    `${l.action || ''} ${l.source_node || ''} ${l.status || ''} ${l.user_email || ''} ${l.details || ''} ${l.ip_address || ''}`
+                        .toLowerCase()
+                        .includes(search)
+                )
+                : sourceList;
+
+            document.getElementById('node-logs-count-node').textContent = sourceList.length;
+
+            if (!filtered.length) {
+                tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${
+                    d.error ? 'Cannot read logs while this node is offline.' :
+                    search ? 'No logs match your search.' :
+                    'No logs recorded for this database node yet.'
+                }</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(l => {
+                const actionClass = (l.action || '').toLowerCase().replace(/[^a-z0-9]/g, '_');
+                const statusClass = (l.status || '').toLowerCase().replace(/[^a-z0-9]/g, '_');
+                return `
+                <tr>
+                    <td class="font-mono text-muted" style="white-space:nowrap;">${esc(l.created_at || '-')}</td>
+                    <td><span class="action-tag action-${esc(actionClass)}">${esc(l.action || '-')}</span></td>
+                    <td><strong>${esc(l.source_node || '-')}</strong></td>
+                    <td><span class="status-tag status-${esc(statusClass)}">${esc(l.status || '-')}</span></td>
+                    <td>${esc(l.user_email || 'System')}</td>
+                    <td class="nl-details-cell">${esc(l.details || '-')}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        window.filterNodeLogs = function () {
+            _renderNodeLogsTable();
+        };
+
+        window.openNodeLogsModal = async function (nodeId) {
+            _nodeLogsState.nodeId = nodeId;
+            const modal = document.getElementById('node-logs-modal');
+            const titleEl = document.getElementById('node-logs-title');
+            const subEl = document.getElementById('node-logs-subtitle');
+            const tbody = document.getElementById('node-logs-tbody');
+            const searchEl = document.getElementById('node-logs-search');
+
+            if (searchEl) searchEl.value = '';
+            titleEl.textContent = 'Loading Database Logs...';
+            subEl.textContent = nodeId;
+            tbody.innerHTML = '<tr><td colspan="6" class="loading-cell">Fetching logs directly from database...</td></tr>';
+            modal.classList.remove('hidden');
+
+            await refreshCurrentNodeLogs();
+        };
+
+        window.refreshCurrentNodeLogs = async function () {
+            const nodeId = _nodeLogsState.nodeId;
+            if (!nodeId) return;
+            const titleEl = document.getElementById('node-logs-title');
+            const subEl = document.getElementById('node-logs-subtitle');
+            const pillEl = document.getElementById('node-logs-status-pill');
+            const tbody = document.getElementById('node-logs-tbody');
+            try {
+                const res = await fetch(`/api/database/nodes/${encodeURIComponent(nodeId)}/logs?limit=80`);
+                const data = await res.json();
+                if (!res.ok) {
+                    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${esc(data.detail || 'Failed to load logs.')}</td></tr>`;
+                    return;
+                }
+                _nodeLogsState.data = data;
+                titleEl.textContent = `${data.name} — Logs`;
+                subEl.textContent = `${data.host}:${data.port} • ${data.db}`;
+                if (pillEl) {
+                    pillEl.className = 'status-pill ' + (data.is_online ? 'online' : 'offline');
+                    pillEl.querySelector('.status-text').textContent = data.is_online ? `ONLINE • ${data.latency_ms} ms` : 'OFFLINE';
+                }
+                _renderNodeLogsTable();
+            } catch (err) {
+                tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Network error while loading database logs.</td></tr>';
+            }
+        };
+
+        window.closeNodeLogsModal = function () {
+            document.getElementById('node-logs-modal')?.classList.add('hidden');
+        };
+    })();
+</script>
+{% endblock %}
+
+{% block modals %}
+<!-- PARTICULAR DATABASE LOGS POPUP MODAL -->
+<div id="node-logs-modal" class="modal-overlay hidden" onclick="closeNodeLogsModal()">
+    <div class="modal-card node-logs-modal-card" onclick="event.stopPropagation()">
+        <div class="exec-panel-header node-logs-modal-header">
+            <div class="node-logs-head-left">
+                <div class="node-logs-head-icon">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="16" y1="13" x2="8" y2="13"></line>
+                        <line x1="16" y1="17" x2="8" y2="17"></line>
+                    </svg>
+                </div>
+                <div>
+                    <h3 id="node-logs-title">Database Logs</h3>
+                    <code id="node-logs-subtitle" class="node-logs-subtitle">—</code>
+                </div>
+            </div>
+            <div class="node-logs-head-right">
+                <span class="status-pill online" id="node-logs-status-pill">
+                    <span class="status-light"></span>
+                    <span class="status-text">ONLINE</span>
+                </span>
+                <button type="button" class="btn-close-modal node-logs-close" onclick="closeNodeLogsModal()" aria-label="Close">&times;</button>
+            </div>
+        </div>
+
+        <div class="node-logs-toolbar">
+            <div class="node-logs-tabs">
+                <span class="nl-tab active" id="tab-node-logs">
+                    This Node Logs <span class="nl-count" id="node-logs-count-node">0</span>
+                </span>
+            </div>
+            <div class="node-logs-actions">
+                <input type="search" id="node-logs-search" class="node-logs-search" placeholder="Search logs..." oninput="filterNodeLogs()">
+                <button type="button" class="btn-sm btn-outline" onclick="refreshCurrentNodeLogs()">&#8635; Refresh</button>
+            </div>
+        </div>
+
+        <div id="node-logs-error" class="alert-box error hidden" style="margin: 12px 18px 0 18px;"></div>
+
+        <div class="node-logs-body">
+            <div class="table-responsive">
+                <table class="data-table node-logs-table">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>Action</th>
+                            <th>Source Node</th>
+                            <th>Status</th>
+                            <th>User</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="node-logs-tbody">
+                        <tr><td colspan="6" class="loading-cell">Select a database node to view logs.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

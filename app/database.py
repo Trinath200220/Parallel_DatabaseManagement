@@ -16,6 +16,7 @@ from sqlalchemy.exc import OperationalError, DBAPIError
 
 from app.models import Base, Account, User, LoginLog, StoredFile
 from app.security import hash_password
+from app.metrics_collector import fetch_host_metrics, fetch_pg_sql_metrics
 
 load_dotenv()
 logger = logging.getLogger("parallel_db")
@@ -581,8 +582,10 @@ def refresh_cluster_health() -> Dict[str, Any]:
     results = {}
     with ThreadPoolExecutor(max_workers=max(2, len(node_keys))) as executor:
         futures = {k: executor.submit(check_node_health, k) for k in node_keys}
+        host_futures = {k: executor.submit(fetch_host_metrics, cluster_state[k].get("host", ""), k) for k in node_keys}
         for k, f in futures.items():
             results[k] = f.result()
+        host_results = {k: f.result() for k, f in host_futures.items()}
 
     active_primary = None
     for k in node_keys:
@@ -595,6 +598,14 @@ def refresh_cluster_health() -> Dict[str, Any]:
         cluster_state[k]["user_count"] = count
         cluster_state[k]["file_count"] = f_count
         cluster_state[k]["last_checked"] = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+        cluster_state[k].update(host_results.get(k, {}))
+        if online:
+            cluster_state[k].update(fetch_pg_sql_metrics(cluster_nodes[k]["engine"], k))
+        else:
+            cluster_state[k]["connections_used"] = None
+            cluster_state[k]["connections_max"] = None
+            cluster_state[k]["db_size_mb"] = None
+            cluster_state[k]["cache_hit_pct"] = None
 
         # Detect transitions
         if old_online and not online:
