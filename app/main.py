@@ -15,6 +15,7 @@ from pydantic import BaseModel, EmailStr
 from app.database import (
     init_databases,
     refresh_cluster_health,
+    get_cluster_state,
     execute_read_with_failover,
     execute_dual_write,
     get_parallel_data,
@@ -53,10 +54,10 @@ logging.basicConfig(level=logging.INFO)
 health_checker_task: Optional[asyncio.Task] = None
 
 async def cluster_health_monitor_loop():
-    """Background heartbeat loop that checks all databases and automatically synchronizes missing data."""
+    """Background heartbeat loop that checks all databases in a worker thread without blocking FastAPI."""
     while True:
         try:
-            refresh_cluster_health()
+            await asyncio.to_thread(refresh_cluster_health, False)
             await asyncio.to_thread(check_and_auto_sync)
         except Exception as e:
             logger.error(f"[Health & Auto-Sync Monitor Exception] {e}")
@@ -190,7 +191,7 @@ async def login_page(request: Request):
     user = get_current_user(request)
     if user:
         return RedirectResponse(url="/dashboard", status_code=status.HTTP_302_FOUND)
-    state = refresh_cluster_health()
+    state = get_cluster_state()
     return templates.TemplateResponse(
         request=request,
         name="login.html",
@@ -203,9 +204,9 @@ async def dashboard_page(request: Request):
     user = get_current_user(request)
     if not user:
         return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
-    state = refresh_cluster_health()
-    logs = get_recent_activity_logs(limit=10)
-    stored_files = get_stored_files_list()
+    state = get_cluster_state()
+    logs = await asyncio.to_thread(get_recent_activity_logs, 10)
+    stored_files = await asyncio.to_thread(get_stored_files_list)
     return templates.TemplateResponse(
         request=request,
         name="dashboard.html",
@@ -242,8 +243,8 @@ async def audit_logs_page(request: Request):
     user = get_current_user(request)
     if not user:
         return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
-    state = refresh_cluster_health()
-    logs = get_recent_activity_logs(limit=50)
+    state = get_cluster_state()
+    logs = await asyncio.to_thread(get_recent_activity_logs, 50)
     return templates.TemplateResponse(
         request=request,
         name="audit_logs.html",
@@ -270,7 +271,7 @@ async def add_database_page(request: Request):
     user = get_current_user(request)
     if not user:
         return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
-    state = refresh_cluster_health()
+    state = get_cluster_state()
     custom_dbs = load_custom_databases()
     return templates.TemplateResponse(
         request=request,
@@ -607,8 +608,8 @@ async def api_logout(request: Request, response: Response):
 # --------------------------------------------------------------------------
 @app.get("/api/cluster/status")
 async def api_cluster_status():
-    """Live cluster health, latencies, active primary, and failover timeline."""
-    return refresh_cluster_health()
+    """Live cached cluster health, latencies, active primary, and failover timeline (instant response)."""
+    return get_cluster_state()
 
 
 @app.get("/api/database/parallel")
@@ -687,8 +688,8 @@ async def api_remove_database_node(node_id: str, request: Request):
 
 @app.get("/api/database/nodes")
 async def api_get_cluster_nodes():
-    """Returns all registered cluster databases and their live state."""
-    state = refresh_cluster_health()
+    """Returns all registered cluster databases and their live cached state."""
+    state = get_cluster_state()
     return {
         "nodes": state.get("nodes", []),
         "active_primary": state.get("active_primary")
@@ -703,7 +704,7 @@ async def api_simulate_failover(payload: FailoverSimulateRequest, request: Reque
         raise HTTPException(status_code=400, detail=f"Invalid node '{node_key}' specified.")
 
     cluster_state[node_key]["simulated_offline"] = payload.offline
-    state = refresh_cluster_health()
+    state = await asyncio.to_thread(refresh_cluster_health, True)
 
     status_str = "OFFLINE (Simulated Outage)" if payload.offline else "ONLINE (Restored)"
     node_title = cluster_state[node_key]["name"]

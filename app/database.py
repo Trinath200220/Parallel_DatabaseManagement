@@ -3,6 +3,7 @@ import time
 import json
 import base64
 import logging
+import threading
 import re
 from urllib.parse import quote_plus
 from datetime import datetime
@@ -51,7 +52,7 @@ engine_a = create_engine(
     max_overflow=5,
     pool_timeout=4,
     pool_pre_ping=True,
-    connect_args={"connect_timeout": 3}
+    connect_args={"connect_timeout": 2}
 )
 
 engine_b = create_engine(
@@ -61,7 +62,7 @@ engine_b = create_engine(
     pool_timeout=4,
     pool_pre_ping=True,
     connect_args={
-        "connect_timeout": 3,
+        "connect_timeout": 2,
         "options": "-c search_path=siteb_schema,public"
     }
 )
@@ -152,7 +153,7 @@ def build_engine(host: str, port: int, db: str, user: str, password: str, schema
     """Construct a thread-safe SQLAlchemy engine with short connect timeouts."""
     encoded_pw = quote_plus(password)
     url = f"postgresql+psycopg2://{user}:{encoded_pw}@{host}:{port}/{db}"
-    connect_args = {"connect_timeout": 4}
+    connect_args = {"connect_timeout": 2}
     if schema and schema.strip() and schema.strip().lower() != "public":
         connect_args["options"] = f"-c search_path={schema.strip()},public"
 
@@ -547,7 +548,22 @@ def record_failover_event(event_type: str, details: str, from_node: str, to_node
     logger.warning(f"[FAILOVER] {event_type}: {details} ({from_node} -> {to_node})")
 
 
-def check_node_health(node_key: str) -> Tuple[bool, float, Optional[str], int, int]:
+# Non-blocking health cache & per-node unreachable backoff
+_health_lock = threading.Lock()
+_last_health_refresh_ts: float = 0.0
+_node_retry_after: Dict[str, float] = {}
+HEALTH_CACHE_TTL_SECONDS = 3.0
+OFFLINE_NODE_RETRY_SECONDS = 15.0
+
+
+def get_cluster_state() -> Dict[str, Any]:
+    """Return the latest cached cluster state snapshot instantly without blocking."""
+    node_keys = list(cluster_nodes.keys())
+    cluster_state["nodes"] = [cluster_state[k] for k in node_keys if k in cluster_state]
+    return cluster_state
+
+
+def check_node_health(node_key: str, force: bool = False) -> Tuple[bool, float, Optional[str], int, int]:
     """Ping a database node, measure latency, count users, files, and handle simulated outages."""
     if node_key not in cluster_state or node_key not in cluster_nodes:
         return False, 0.0, "Node not found", 0, 0
@@ -555,6 +571,11 @@ def check_node_health(node_key: str) -> Tuple[bool, float, Optional[str], int, i
     node = cluster_state[node_key]
     if node.get("simulated_offline", False):
         return False, 0.0, "Simulated Outage Enabled by User", 0, 0
+
+    # Fast backoff when a node is unreachable so it doesn't stall every poll cycle
+    now = time.time()
+    if not force and not node.get("is_online", True) and now < _node_retry_after.get(node_key, 0.0):
+        return False, node.get("latency_ms", 0.0), node.get("last_error"), 0, 0
 
     session_maker = cluster_nodes[node_key]["session_maker"]
     start = time.perf_counter()
@@ -568,24 +589,42 @@ def check_node_health(node_key: str) -> Tuple[bool, float, Optional[str], int, i
             except Exception:
                 file_count = 0
             latency = (time.perf_counter() - start) * 1000.0
+            _node_retry_after.pop(node_key, None)
             return True, round(latency, 2), None, user_count, file_count
         finally:
             session.close()
     except Exception as e:
         latency = (time.perf_counter() - start) * 1000.0
+        _node_retry_after[node_key] = time.time() + OFFLINE_NODE_RETRY_SECONDS
         return False, round(latency, 2), str(e), 0, 0
 
 
-def refresh_cluster_health() -> Dict[str, Any]:
-    """Perform health checks on all cluster databases concurrently and determine primary."""
-    node_keys = list(cluster_nodes.keys())
-    results = {}
-    with ThreadPoolExecutor(max_workers=max(2, len(node_keys))) as executor:
-        futures = {k: executor.submit(check_node_health, k) for k in node_keys}
-        host_futures = {k: executor.submit(fetch_host_metrics, cluster_state[k].get("host", ""), k) for k in node_keys}
-        for k, f in futures.items():
-            results[k] = f.result()
-        host_results = {k: f.result() for k, f in host_futures.items()}
+def refresh_cluster_health(force: bool = False) -> Dict[str, Any]:
+    """Perform health checks on all cluster databases concurrently with TTL caching."""
+    global _last_health_refresh_ts
+    now = time.time()
+    if not force and (now - _last_health_refresh_ts) < HEALTH_CACHE_TTL_SECONDS:
+        return get_cluster_state()
+
+    if not _health_lock.acquire(blocking=force):
+        return get_cluster_state()
+
+    try:
+        now = time.time()
+        if not force and (now - _last_health_refresh_ts) < HEALTH_CACHE_TTL_SECONDS:
+            return get_cluster_state()
+
+        node_keys = list(cluster_nodes.keys())
+        results = {}
+        with ThreadPoolExecutor(max_workers=max(2, len(node_keys))) as executor:
+            futures = {k: executor.submit(check_node_health, k, force) for k in node_keys}
+            host_futures = {k: executor.submit(fetch_host_metrics, cluster_state[k].get("host", ""), k) for k in node_keys}
+            for k, f in futures.items():
+                results[k] = f.result()
+            host_results = {k: f.result() for k, f in host_futures.items()}
+        _last_health_refresh_ts = time.time()
+    finally:
+        _health_lock.release()
 
     active_primary = None
     for k in node_keys:
@@ -665,7 +704,9 @@ def execute_read_with_failover(query_func: Callable[[Session], Any]) -> Tuple[An
     Attempts primary node. If it fails or is offline, instantly falls back to subsequent nodes.
     Returns: (query_result, node_used_name, failover_occurred)
     """
-    refresh_cluster_health()
+    # Use cached cluster state when fresh (avoids blocking every DB read on offline nodes)
+    if not any(cluster_state.get(k, {}).get("is_online") for k in cluster_nodes):
+        refresh_cluster_health()
     node_keys = list(cluster_nodes.keys())
     first_node_key = node_keys[0] if node_keys else None
     attempted_nodes = []
@@ -706,7 +747,9 @@ def execute_dual_write(write_func: Callable[[Session, str], Any]) -> Dict[str, A
     Ensures high availability: as long as AT LEAST ONE node succeeds,
     the user operation is committed successfully without returning a 500 error!
     """
-    refresh_cluster_health()
+    # Use cached cluster state when fresh (avoids blocking every DB read on offline nodes)
+    if not any(cluster_state.get(k, {}).get("is_online") for k in cluster_nodes):
+        refresh_cluster_health()
     node_keys = list(cluster_nodes.keys())
     results = {
         "site_a_status": "SKIPPED",
@@ -798,7 +841,9 @@ def get_parallel_data() -> Dict[str, Any]:
         except Exception as e:
             return [], 0, [], 0, str(e)
 
-    refresh_cluster_health()
+    # Use cached cluster state when fresh (avoids blocking every DB read on offline nodes)
+    if not any(cluster_state.get(k, {}).get("is_online") for k in cluster_nodes):
+        refresh_cluster_health()
     node_keys = list(cluster_nodes.keys())
 
     node_data = {}
