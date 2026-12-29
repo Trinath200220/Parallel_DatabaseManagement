@@ -665,7 +665,9 @@ async function confirmDeleteUser(email, targetNode = 'both') {
 // Toggle Simulated Failover
 async function toggleSimulatedFailover(nodeKey) {
     try {
-        const toggleBtn = document.getElementById(`toggle-sim-${nodeKey === 'site_a' ? 'a' : 'b'}`);
+        const toggleBtn =
+            document.getElementById(`toggle-sim-${nodeKey === 'site_a' ? 'a' : nodeKey === 'site_b' ? 'b' : nodeKey}`) ||
+            document.querySelector(`#card-${nodeKey} .btn-toggle`);
         const currentIsOff = toggleBtn ? toggleBtn.classList.contains('active-off') : false;
         const newOfflineState = !currentIsOff;
 

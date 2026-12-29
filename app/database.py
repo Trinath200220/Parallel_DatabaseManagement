@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, Any, List, Optional, Tuple, Callable
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.exc import OperationalError, DBAPIError
 
@@ -925,55 +925,128 @@ def get_parallel_data() -> Dict[str, Any]:
 # -----------------------------------------------------------------------------
 # Multi-Node Data Synchronization
 # -----------------------------------------------------------------------------
+def _reset_pg_sequence(session: Session, table_name: str):
+    """Safely advance a PostgreSQL serial/identity sequence to MAX(id)."""
+    try:
+        session.execute(text(
+            f"SELECT setval(pg_get_serial_sequence('{table_name}', 'id'), "
+            f"COALESCE((SELECT MAX(id) FROM {table_name}), 1), true);"
+        ))
+        session.commit()
+    except Exception:
+        session.rollback()
+
+
+def ensure_node_schema(node_key: str) -> List[str]:
+    """Ensure the node's schema and all required tables exist. Returns list of recreated table names."""
+    if node_key not in cluster_nodes:
+        return []
+    node_info = cluster_nodes[node_key]
+    engine = node_info["engine"]
+    schema = (node_info.get("schema") or "public").strip()
+    required = list(Base.metadata.tables.keys())
+    recreated: List[str] = []
+    try:
+        if schema and schema.lower() != "public":
+            with engine.connect() as conn:
+                conn.execute(text(f"CREATE SCHEMA IF NOT EXISTS {schema};"))
+                conn.commit()
+        existing = set(inspect(engine).get_table_names(schema=schema if schema.lower() != "public" else None))
+        missing = [t for t in required if t not in existing]
+        if missing:
+            Base.metadata.create_all(bind=engine)
+            recreated = missing
+            logger.info(f"[Schema Restore] Recreated missing table(s) on {node_info.get('name')}: {missing}")
+    except Exception as e:
+        logger.warning(f"[Schema Restore] Warning checking/creating tables on {node_info.get('name')}: {e}")
+    return recreated
+
+
 def sync_databases() -> Dict[str, Any]:
     """
-    Bidirectionally synchronize records across ALL online cluster databases.
-    Copies missing accounts, users, and stored files/images across all online nodes.
-    Also restores any missing physical files to disk from database Base64 payloads.
+    Bidirectionally synchronize schema & records across ALL online cluster databases.
+    Recreates any dropped tables (accounts, users, stored_files, login_logs) and
+    restores all missing rows and physical files from healthy nodes.
     """
-    refresh_cluster_health()
+    # Step 0: Recreate any dropped schema/tables on reachable nodes BEFORE checking counts
+    recreated_by_node: Dict[str, List[str]] = {}
+    for k in list(cluster_nodes.keys()):
+        if cluster_state.get(k, {}).get("simulated_offline", False):
+            continue
+        recreated = ensure_node_schema(k)
+        if recreated:
+            recreated_by_node[cluster_state[k]["name"]] = recreated
+
+    refresh_cluster_health(force=True)
     online_keys = [k for k in cluster_nodes.keys() if cluster_state[k].get("is_online", False)]
     if len(online_keys) < 2:
         return {
             "success": False,
             "message": "At least 2 database nodes must be online to execute synchronization.",
             "synced_records": 0,
+            "synced_accounts": 0,
+            "synced_users": 0,
+            "synced_files": 0,
+            "synced_logs": 0,
+            "recreated_tables": recreated_by_node,
             "nodes_synced": [cluster_state[k]["name"] for k in online_keys]
         }
 
     total_synced = 0
+    synced_accounts = 0
     synced_users = 0
     synced_files = 0
-    all_accounts = {}
-    all_users = {}
-    all_files = {}
+    synced_logs = 0
+    all_accounts: Dict[int, Dict[str, Any]] = {}
+    all_users: Dict[str, Dict[str, Any]] = {}
+    all_files: Dict[str, Dict[str, Any]] = {}
+    all_logs: Dict[tuple, Dict[str, Any]] = {}
 
-    # Step 1: Collect union of all accounts, users, and stored files across online databases
+    def _log_key(item: Any) -> tuple:
+        ts = item.created_at.strftime("%Y-%m-%d %H:%M:%S") if getattr(item, "created_at", None) else ""
+        return (ts, item.action or "", item.source_node or "", item.user_email or "", item.details or "")
+
+    # Step 1: Collect complete union of accounts, users, stored files, and login_logs across online DBs
     for k in online_keys:
+        node_name = cluster_state[k]["name"]
         sess = cluster_nodes[k]["session_maker"]()
         try:
-            for acc in sess.query(Account).all():
-                if acc.id not in all_accounts:
-                    all_accounts[acc.id] = {
-                        "id": acc.id,
-                        "name": acc.name,
-                        "created_at": acc.created_at,
-                        "updated_at": acc.updated_at
-                    }
-            for u in sess.query(User).all():
-                if u.email not in all_users:
-                    all_users[u.email] = {
-                        "first_name": u.first_name,
-                        "last_name": u.last_name,
-                        "email": u.email,
-                        "role": u.role,
-                        "encrypted_password": u.encrypted_password,
-                        "account_id": u.account_id or 1,
-                        "sign_in_count": u.sign_in_count or 0,
-                        "created_at": u.created_at or datetime.utcnow(),
-                        "updated_at": u.updated_at or datetime.utcnow(),
-                        "uuid": u.uuid or "",
-                    }
+            try:
+                for acc in sess.query(Account).all():
+                    if acc.id not in all_accounts:
+                        all_accounts[acc.id] = {
+                            "id": acc.id,
+                            "name": acc.name,
+                            "created_at": acc.created_at,
+                            "updated_at": acc.updated_at
+                        }
+            except Exception as ae:
+                sess.rollback()
+                logger.warning(f"[Sync] Warning reading accounts from {node_name}: {ae}")
+
+            try:
+                for u in sess.query(User).all():
+                    if u.email not in all_users:
+                        all_users[u.email] = {
+                            "first_name": u.first_name,
+                            "last_name": u.last_name,
+                            "email": u.email,
+                            "role": u.role,
+                            "encrypted_password": u.encrypted_password,
+                            "account_id": u.account_id or 1,
+                            "sign_in_count": u.sign_in_count or 0,
+                            "current_sign_in_at": u.current_sign_in_at,
+                            "last_sign_in_at": u.last_sign_in_at,
+                            "current_sign_in_ip": u.current_sign_in_ip,
+                            "last_sign_in_ip": u.last_sign_in_ip,
+                            "created_at": u.created_at or datetime.utcnow(),
+                            "updated_at": u.updated_at or datetime.utcnow(),
+                            "uuid": u.uuid or "",
+                        }
+            except Exception as ue:
+                sess.rollback()
+                logger.warning(f"[Sync] Warning reading users from {node_name}: {ue}")
+
             try:
                 for f_item in sess.query(StoredFile).all():
                     if f_item.filename not in all_files:
@@ -991,49 +1064,91 @@ def sync_databases() -> Dict[str, Any]:
                             "updated_at": f_item.updated_at,
                         }
             except Exception as fe:
-                logger.warning(f"[Sync] Warning reading files from {cluster_state[k]['name']}: {fe}")
+                sess.rollback()
+                logger.warning(f"[Sync] Warning reading files from {node_name}: {fe}")
+
+            try:
+                for lg in sess.query(LoginLog).order_by(LoginLog.id.desc()).limit(250).all():
+                    lk = _log_key(lg)
+                    if lk not in all_logs:
+                        all_logs[lk] = {
+                            "user_email": lg.user_email,
+                            "action": lg.action,
+                            "source_node": lg.source_node,
+                            "status": lg.status,
+                            "ip_address": lg.ip_address,
+                            "details": lg.details,
+                            "created_at": lg.created_at or datetime.utcnow(),
+                        }
+            except Exception as le:
+                sess.rollback()
+                logger.warning(f"[Sync] Warning reading login_logs from {node_name}: {le}")
         finally:
             sess.close()
 
-    # Step 2: Ensure each online node has the complete set of accounts, users, and files
+    # Step 2: Restore missing accounts, users, stored files, and login_logs on every online node
     for k in online_keys:
+        node_name = cluster_state[k]["name"]
         sess = cluster_nodes[k]["session_maker"]()
         try:
-            # Sync missing accounts
-            existing_acc_ids = {a.id for a in sess.query(Account.id).all()}
-            for acc_id, a_data in all_accounts.items():
-                if acc_id not in existing_acc_ids:
-                    sess.add(Account(
-                        id=a_data["id"],
-                        name=a_data["name"],
-                        created_at=a_data["created_at"],
-                        updated_at=a_data["updated_at"]
-                    ))
-            sess.commit()
+            # 2a. Accounts
+            try:
+                existing_acc_ids = {a.id for a in sess.query(Account.id).all()}
+                acc_added = 0
+                for acc_id, a_data in all_accounts.items():
+                    if acc_id not in existing_acc_ids:
+                        sess.add(Account(
+                            id=a_data["id"],
+                            name=a_data["name"],
+                            created_at=a_data["created_at"],
+                            updated_at=a_data["updated_at"]
+                        ))
+                        acc_added += 1
+                        total_synced += 1
+                        synced_accounts += 1
+                if acc_added:
+                    sess.commit()
+                    _reset_pg_sequence(sess, "accounts")
+            except Exception as ae:
+                sess.rollback()
+                logger.error(f"[Sync Accounts Error on {node_name}] {ae}")
 
-            # Sync missing users
-            existing_emails = {u.email for u in sess.query(User.email).all()}
-            for email, u_data in all_users.items():
-                if email not in existing_emails:
-                    sess.add(User(
-                        first_name=u_data["first_name"],
-                        last_name=u_data["last_name"],
-                        email=u_data["email"],
-                        role=u_data["role"],
-                        encrypted_password=u_data["encrypted_password"],
-                        account_id=u_data["account_id"],
-                        sign_in_count=u_data["sign_in_count"],
-                        created_at=u_data["created_at"],
-                        updated_at=u_data["updated_at"],
-                        uuid=u_data["uuid"],
-                    ))
-                    total_synced += 1
-                    synced_users += 1
-            sess.commit()
+            # 2b. Users
+            try:
+                existing_emails = {u.email for u in sess.query(User.email).all()}
+                user_added = 0
+                for email, u_data in all_users.items():
+                    if email not in existing_emails:
+                        sess.add(User(
+                            first_name=u_data["first_name"],
+                            last_name=u_data["last_name"],
+                            email=u_data["email"],
+                            role=u_data["role"],
+                            encrypted_password=u_data["encrypted_password"],
+                            account_id=u_data["account_id"],
+                            sign_in_count=u_data["sign_in_count"],
+                            current_sign_in_at=u_data.get("current_sign_in_at"),
+                            last_sign_in_at=u_data.get("last_sign_in_at"),
+                            current_sign_in_ip=u_data.get("current_sign_in_ip"),
+                            last_sign_in_ip=u_data.get("last_sign_in_ip"),
+                            created_at=u_data["created_at"],
+                            updated_at=u_data["updated_at"],
+                            uuid=u_data["uuid"],
+                        ))
+                        user_added += 1
+                        total_synced += 1
+                        synced_users += 1
+                if user_added:
+                    sess.commit()
+                    _reset_pg_sequence(sess, "users")
+            except Exception as ue:
+                sess.rollback()
+                logger.error(f"[Sync Users Error on {node_name}] {ue}")
 
-            # Sync missing files
+            # 2c. Stored Files
             try:
                 existing_filenames = {f.filename for f in sess.query(StoredFile.filename).all()}
+                file_added = 0
                 for fn, f_data in all_files.items():
                     if fn not in existing_filenames:
                         sess.add(StoredFile(
@@ -1049,15 +1164,40 @@ def sync_databases() -> Dict[str, Any]:
                             created_at=f_data.get("created_at") or datetime.utcnow(),
                             updated_at=f_data.get("updated_at") or datetime.utcnow(),
                         ))
+                        file_added += 1
                         total_synced += 1
                         synced_files += 1
-                sess.commit()
+                if file_added:
+                    sess.commit()
+                    _reset_pg_sequence(sess, "stored_files")
             except Exception as fe:
                 sess.rollback()
-                logger.error(f"[Sync Files Error on {cluster_state[k]['name']}] {fe}")
-        except Exception as e:
-            sess.rollback()
-            logger.error(f"[Sync Error on {cluster_state[k]['name']}] {e}")
+                logger.error(f"[Sync Files Error on {node_name}] {fe}")
+
+            # 2d. Login / Audit Logs
+            try:
+                existing_log_keys = {_log_key(lg) for lg in sess.query(LoginLog).order_by(LoginLog.id.desc()).limit(400).all()}
+                log_added = 0
+                for lk, l_data in sorted(all_logs.items(), key=lambda kv: kv[1]["created_at"]):
+                    if lk not in existing_log_keys:
+                        sess.add(LoginLog(
+                            user_email=l_data["user_email"],
+                            action=l_data["action"],
+                            source_node=l_data["source_node"],
+                            status=l_data["status"],
+                            ip_address=l_data["ip_address"],
+                            details=l_data["details"],
+                            created_at=l_data["created_at"],
+                        ))
+                        log_added += 1
+                        total_synced += 1
+                        synced_logs += 1
+                if log_added:
+                    sess.commit()
+                    _reset_pg_sequence(sess, "login_logs")
+            except Exception as le:
+                sess.rollback()
+                logger.error(f"[Sync Logs Error on {node_name}] {le}")
         finally:
             sess.close()
 
@@ -1074,7 +1214,16 @@ def sync_databases() -> Dict[str, Any]:
             except Exception as disk_err:
                 logger.warning(f"[Sync] Could not reconstruct file {abs_path}: {disk_err}")
 
-    result_msg = f"Sync Completed: {total_synced} items synchronized ({synced_users} users, {synced_files} files) across {len(online_keys)} databases."
+    recreated_summary = ""
+    if recreated_by_node:
+        parts = [f"{n}: {', '.join(tbls)}" for n, tbls in recreated_by_node.items()]
+        recreated_summary = f" Recreated missing tables ({'; '.join(parts)})."
+
+    result_msg = (
+        f"Sync Completed: {total_synced} items synchronized "
+        f"({synced_accounts} accounts, {synced_users} users, {synced_files} files, {synced_logs} logs) "
+        f"across {len(online_keys)} databases.{recreated_summary}"
+    )
     cluster_state["last_sync_time"] = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
     cluster_state["last_sync_result"] = result_msg
 
@@ -1091,8 +1240,11 @@ def sync_databases() -> Dict[str, Any]:
         "success": True,
         "message": result_msg,
         "synced_records": total_synced,
+        "synced_accounts": synced_accounts,
         "synced_users": synced_users,
         "synced_files": synced_files,
+        "synced_logs": synced_logs,
+        "recreated_tables": recreated_by_node,
         "nodes_synced": [cluster_state[k]["name"] for k in online_keys],
     }
 

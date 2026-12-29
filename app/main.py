@@ -16,6 +16,7 @@ from app.database import (
     init_databases,
     refresh_cluster_health,
     get_cluster_state,
+    ensure_node_schema,
     execute_read_with_failover,
     execute_dual_write,
     get_parallel_data,
@@ -704,15 +705,16 @@ async def api_simulate_failover(payload: FailoverSimulateRequest, request: Reque
         raise HTTPException(status_code=400, detail=f"Invalid node '{node_key}' specified.")
 
     cluster_state[node_key]["simulated_offline"] = payload.offline
-    state = await asyncio.to_thread(refresh_cluster_health, True)
-
-    status_str = "OFFLINE (Simulated Outage)" if payload.offline else "ONLINE (Restored)"
     node_title = cluster_state[node_key]["name"]
     client_ip = get_client_ip(request)
     current_user = get_current_user(request)
     actor_email = current_user.get("email", "admin@bariflo.com") if current_user else "admin@bariflo.com"
 
+    sync_result = None
+    recreated_tables = []
     if payload.offline:
+        state = await asyncio.to_thread(refresh_cluster_health, True)
+        status_str = "OFFLINE (Simulated Outage)"
         log_activity(
             user_email=actor_email,
             action="DATABASE_STOPPED",
@@ -721,21 +723,41 @@ async def api_simulate_failover(payload: FailoverSimulateRequest, request: Reque
             ip_address=client_ip,
             details=f"{node_title} is STOPPED! Failover routing active."
         )
+        message = f"{node_title} disconnected. Failover routing active."
     else:
+        status_str = "ONLINE (Restored)"
+        # Recreate any dropped schema/tables and restore ALL missing data from healthy nodes
+        recreated_tables = await asyncio.to_thread(ensure_node_schema, node_key)
+        sync_result = await asyncio.to_thread(sync_databases)
+        state = await asyncio.to_thread(refresh_cluster_health, True)
+        restored_parts = []
+        if recreated_tables:
+            restored_parts.append(f"recreated tables: {', '.join(recreated_tables)}")
+        if sync_result and sync_result.get("synced_records", 0) > 0:
+            restored_parts.append(
+                f"restored {sync_result.get('synced_accounts', 0)} accounts, "
+                f"{sync_result.get('synced_users', 0)} users, "
+                f"{sync_result.get('synced_files', 0)} files, "
+                f"{sync_result.get('synced_logs', 0)} logs"
+            )
+        detail_extra = f" ({'; '.join(restored_parts)})" if restored_parts else " (all tables & records already in sync)"
         log_activity(
             user_email=actor_email,
             action="DATABASE_RECOVERED",
             source_node=node_title,
             status="ONLINE / RESTORED",
             ip_address=client_ip,
-            details=f"{node_title} is back ONLINE! Redundancy restored."
+            details=f"{node_title} is back ONLINE! Redundancy restored.{detail_extra}"
         )
+        message = f"{node_title} restored{detail_extra}."
 
     return {
         "success": True,
-        "message": f"{node_title} status toggled to {status_str}.",
+        "message": message,
         "node": node_key,
         "is_offline": payload.offline,
+        "recreated_tables": recreated_tables,
+        "sync_result": sync_result,
         "active_primary": state["active_primary"]
     }
 
