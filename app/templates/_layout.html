@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=19">
+    <link rel="stylesheet" href="/static/style.css?v=22">
 </head>
 <body class="dashboard-body has-sidebar">
     <!-- MOBILE SIDEBAR BACKDROP -->
@@ -44,6 +44,16 @@
                     <rect x="3" y="14" width="7" height="7" rx="1"></rect>
                 </svg>
                 <span class="sidebar-link-text">Dashboard</span>
+            </a>
+            <a href="/workflow" class="sidebar-link {{ 'active' if active_page == 'workflow' else '' }}" title="Workflow">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="3" width="6" height="6" rx="1"></rect>
+                    <rect x="16" y="3" width="6" height="6" rx="1"></rect>
+                    <rect x="9" y="15" width="6" height="6" rx="1"></rect>
+                    <path d="M5 9v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"></path>
+                    <line x1="12" y1="14" x2="12" y2="15"></line>
+                </svg>
+                <span class="sidebar-link-text">Workflow</span>
             </a>
             <a href="/audit-logs" class="sidebar-link {{ 'active' if active_page == 'audit' else '' }}" title="Audit Logs">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">

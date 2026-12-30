@@ -1,0 +1,454 @@
+{% extends "_layout.html" %}
+
+{% block main_class %}wf-page{% endblock %}
+
+{% block content %}
+{% set nodes = cluster.nodes if cluster.nodes else [cluster.site_a, cluster.site_b] %}
+{% set site_a = cluster.site_a %}
+{% set site_b = cluster.site_b %}
+{% set site_c = nodes[2] if nodes|length > 2 else None %}
+{% set dsa_on = site_a.is_online if site_a else False %}
+{% set db1_on = site_b.is_online if site_b else False %}
+{% set db2_on = site_c.is_online if site_c else False %}
+{% set app_on = True %}
+
+<div class="wf-canvas">
+    <!-- TOP TITLE BANNER -->
+    <div class="wf-title-bar">
+        <div class="wf-title-icon">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M2 20h20"></path>
+                <path d="M5 20V8l5 4V8l5 4V4h4v16"></path>
+                <rect x="8" y="15" width="2" height="2"></rect>
+                <rect x="13" y="15" width="2" height="2"></rect>
+            </svg>
+        </div>
+        <h1>Industrial Data Collection, Processing &amp; Distributed Server (DSA) Platform &ndash; Workflow</h1>
+    </div>
+
+    <!-- MAIN ARCHITECTURE DIAGRAM -->
+    <div class="wf-scroll-wrap">
+        <div class="wf-diagram">
+            <!-- SVG CONNECTOR LAYER (Data Flow / Health Check / Replication) -->
+            <svg class="wf-connectors" viewBox="0 0 1320 430" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                <defs>
+                    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a"/>
+                    </marker>
+                    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+                    </marker>
+                    <marker id="arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+                    </marker>
+                </defs>
+
+                <!-- Sensors fan-in -> IoT Gateway -->
+                <path d="M 156 80 L 172 80 L 172 192 L 190 192" class="wf-line-green" marker-end="url(#arr-green)"/>
+                <path d="M 156 122 L 172 122" class="wf-line-green-nofill"/>
+                <path d="M 156 164 L 172 164" class="wf-line-green-nofill"/>
+                <path d="M 156 206 L 172 206" class="wf-line-green-nofill"/>
+                <path d="M 156 248 L 172 248" class="wf-line-green-nofill"/>
+                <path d="M 156 290 L 172 290 L 172 192" class="wf-line-green-nofill"/>
+
+                <!-- IoT Gateway -> Core Switch -> DB1 -> App Host -> Backup 3 -> Firewall -> Internet -> Global DSA -->
+                <line x1="302" y1="192" x2="328" y2="192" class="wf-line-green" marker-end="url(#arr-green)"/>
+                <line x1="444" y1="192" x2="472" y2="192" class="wf-line-green" marker-end="url(#arr-green)"/>
+                <line x1="600" y1="192" x2="626" y2="192" class="wf-line-green" marker-end="url(#arr-green)"/>
+                <line x1="754" y1="192" x2="780" y2="192" class="wf-line-green" marker-end="url(#arr-green)"/>
+                <line x1="908" y1="192" x2="934" y2="192" class="wf-line-green" marker-end="url(#arr-green)"/>
+                <line x1="1044" y1="192" x2="1068" y2="192" class="wf-line-green" marker-end="url(#arr-green)"/>
+                <line x1="1152" y1="192" x2="1178" y2="192" class="wf-line-green" marker-end="url(#arr-green)"/>
+
+                <!-- Dashed Orange: Backup / Replication between DB1, App Host, Backup 3 -->
+                <path d="M 536 270 L 536 298 L 844 298 L 844 270" class="wf-line-orange" marker-start="url(#arr-orange)" marker-end="url(#arr-orange)"/>
+                <line x1="690" y1="298" x2="690" y2="270" class="wf-line-orange-single" marker-end="url(#arr-orange)"/>
+
+                <!-- Dashed Blue: Health Check / Monitoring from Ping Server to DB1, App Host, Backup 3 -->
+                <path d="M 516 270 L 516 322 L 864 322 L 864 270" class="wf-line-blue" marker-start="url(#arr-blue)" marker-end="url(#arr-blue)"/>
+                <line x1="690" y1="350" x2="690" y2="270" class="wf-line-blue-single" marker-end="url(#arr-blue)"/>
+            </svg>
+
+            <!-- 1. FIELD SENSORS (6) -->
+            <div class="wf-box wf-sensors">
+                <div class="wf-box-head head-navy">Field Sensors (6)</div>
+                <ul class="wf-sensor-list">
+                    <li>
+                        <span class="wf-s-ico ico-temp"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg></span>
+                        <span>Temperature</span>
+                        <span class="wf-dot-ok">&#10003;</span>
+                    </li>
+                    <li>
+                        <span class="wf-s-ico ico-hum"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>
+                        <span>Humidity</span>
+                        <span class="wf-dot-ok">&#10003;</span>
+                    </li>
+                    <li>
+                        <span class="wf-s-ico ico-pres"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 12l4-3"/></svg></span>
+                        <span>Pressure</span>
+                        <span class="wf-dot-ok">&#10003;</span>
+                    </li>
+                    <li>
+                        <span class="wf-s-ico ico-flow"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 12h18"/><path d="M12 5v14"/><circle cx="12" cy="12" r="4"/></svg></span>
+                        <span>Flow</span>
+                        <span class="wf-dot-ok">&#10003;</span>
+                    </li>
+                    <li class="wf-sensor-warn">
+                        <span class="wf-s-ico ico-vib"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="2 12 6 12 9 4 12 20 15 9 18 12 22 12"/></svg></span>
+                        <span>Vibration</span>
+                        <span class="wf-dot-err">&times;</span>
+                    </li>
+                    <li>
+                        <span class="wf-s-ico ico-pwr"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+                        <span>Power</span>
+                        <span class="wf-dot-ok">&#10003;</span>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- 2. IOT GATEWAY -->
+            <div class="wf-node wf-pos-gw">
+                <div class="wf-cap cap-navy">
+                    <strong>IoT Gateway</strong>
+                    <small>(Modbus / MQTT / HTTP)</small>
+                    <span class="wf-badge badge-on"><span class="wf-bd"></span> Online</span>
+                </div>
+                <div class="wf-hw">
+                    <svg viewBox="0 0 80 72" width="74" height="66" aria-hidden="true">
+                        <rect x="26" y="4" width="4" height="20" rx="2" fill="#1e293b"/>
+                        <rect x="44" y="4" width="4" height="20" rx="2" fill="#1e293b"/>
+                        <rect x="14" y="20" width="52" height="46" rx="6" fill="#334155" stroke="#0f172a" stroke-width="2"/>
+                        <rect x="20" y="26" width="18" height="34" rx="2" fill="#0f172a"/>
+                        <rect x="44" y="27" width="14" height="7" rx="1" fill="#1e293b" stroke="#64748b"/>
+                        <rect x="44" y="38" width="14" height="7" rx="1" fill="#1e293b" stroke="#64748b"/>
+                        <circle cx="25" cy="33" r="2.2" fill="#22c55e"/>
+                        <circle cx="32" cy="33" r="2.2" fill="#22c55e"/>
+                        <circle cx="25" cy="43" r="2.2" fill="#38bdf8"/>
+                        <circle cx="32" cy="43" r="2.2" fill="#f59e0b"/>
+                        <rect x="44" y="49" width="14" height="9" rx="1" fill="#0f172a" stroke="#475569"/>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- 3. CORE SWITCH -->
+            <div class="wf-node wf-pos-sw">
+                <div class="wf-cap cap-navy">
+                    <strong>Core Switch</strong>
+                    <span class="wf-badge badge-on"><span class="wf-bd"></span> Online</span>
+                </div>
+                <div class="wf-hw">
+                    <svg viewBox="0 0 96 42" width="90" height="40" aria-hidden="true">
+                        <rect x="3" y="8" width="90" height="26" rx="4" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+                        <rect x="9" y="14" width="10" height="7" rx="1" fill="#0f172a" stroke="#64748b"/>
+                        <rect x="22" y="14" width="10" height="7" rx="1" fill="#0f172a" stroke="#64748b"/>
+                        <rect x="35" y="14" width="10" height="7" rx="1" fill="#0f172a" stroke="#64748b"/>
+                        <rect x="48" y="14" width="10" height="7" rx="1" fill="#0f172a" stroke="#64748b"/>
+                        <rect x="61" y="14" width="10" height="7" rx="1" fill="#0f172a" stroke="#64748b"/>
+                        <rect x="74" y="14" width="10" height="7" rx="1" fill="#0f172a" stroke="#64748b"/>
+                        <circle cx="14" cy="27" r="1.8" fill="#22c55e"/>
+                        <circle cx="27" cy="27" r="1.8" fill="#22c55e"/>
+                        <circle cx="40" cy="27" r="1.8" fill="#22c55e"/>
+                        <circle cx="53" cy="27" r="1.8" fill="#22c55e"/>
+                        <circle cx="66" cy="27" r="1.8" fill="#f59e0b"/>
+                        <circle cx="79" cy="27" r="1.8" fill="#22c55e"/>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- 4. DATABASE SERVER 1 (LIVE: SITE B / 192.168.1.206) -->
+            <div class="wf-server wf-pos-db1 {{ 'is-online' if db1_on else 'is-offline' }}" id="wf-card-db1" title="Live Site B: {{ site_b.host if site_b else '' }}">
+                <div class="wf-srv-cap" id="wf-cap-db1">
+                    <div class="wf-srv-cap-row">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                        <span>Database Server 1</span>
+                    </div>
+                    <small class="wf-srv-ip" id="wf-ip-db1">{{ site_b.host if site_b else '192.168.1.206' }}:5432</small>
+                    <span class="wf-badge {{ 'badge-on' if db1_on else 'badge-off' }}" id="wf-badge-db1">
+                        <span class="wf-bd"></span> {{ 'Online' if db1_on else 'Offline' }}
+                    </span>
+                </div>
+                <div class="wf-hw wf-tower">
+                    <svg viewBox="0 0 92 64" width="88" height="60" aria-hidden="true">
+                        <rect x="4" y="4" width="84" height="56" rx="5" fill="#1f2937" stroke="#0f172a" stroke-width="2"/>
+                        <rect x="10" y="10" width="72" height="16" rx="2" fill="#374151"/>
+                        <rect x="10" y="30" width="72" height="24" rx="2" fill="#111827"/>
+                        <circle cx="46" cy="42" r="7" fill="none" stroke="#94a3b8" stroke-width="1.8"/>
+                        <text x="46" y="44.5" text-anchor="middle" fill="#cbd5e1" font-size="6.5" font-weight="700" font-family="sans-serif">DB1</text>
+                        <circle cx="17" cy="18" r="2.2" fill="{{ '#22c55e' if db1_on else '#ef4444' }}" id="wf-led-db1"/>
+                        <rect x="24" y="15" width="52" height="6" rx="1" fill="#1f2937"/>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- 5. APPLICATION HOST SERVER (ALWAYS ONLINE WHILE APP IS RUNNING) -->
+            <div class="wf-server wf-pos-app is-online" id="wf-card-app" title="Application Host Server (Running)">
+                <div class="wf-srv-cap" id="wf-cap-app">
+                    <div class="wf-srv-cap-row">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                        <span>Application Host Server</span>
+                    </div>
+                    <small class="wf-srv-ip" id="wf-ip-app">FastAPI &bull; Port 8001</small>
+                    <span class="wf-badge badge-on" id="wf-badge-app">
+                        <span class="wf-bd"></span> Online
+                    </span>
+                </div>
+                <div class="wf-hw wf-tower">
+                    <svg viewBox="0 0 92 64" width="88" height="60" aria-hidden="true">
+                        <rect x="4" y="4" width="84" height="56" rx="5" fill="#1f2937" stroke="#0f172a" stroke-width="2"/>
+                        <rect x="10" y="10" width="72" height="16" rx="2" fill="#374151"/>
+                        <rect x="10" y="30" width="72" height="24" rx="2" fill="#111827"/>
+                        <circle cx="46" cy="42" r="7" fill="none" stroke="#94a3b8" stroke-width="1.8"/>
+                        <text x="46" y="44.5" text-anchor="middle" fill="#cbd5e1" font-size="6.5" font-weight="700" font-family="sans-serif">APP</text>
+                        <circle cx="17" cy="18" r="2.2" fill="#22c55e" id="wf-led-app"/>
+                        <rect x="24" y="15" width="52" height="6" rx="1" fill="#1f2937"/>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- 6. DATABASE SERVER 2 (LIVE: SITE C / 192.168.1.18) -->
+            <div class="wf-server wf-pos-bak {{ 'is-online' if db2_on else 'is-offline' }}" id="wf-card-bak" title="Live Site C: {{ site_c.host if site_c else 'Not attached' }}">
+                <div class="wf-srv-cap" id="wf-cap-bak">
+                    <div class="wf-srv-cap-row">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+                        <span id="wf-name-bak">Database Server 2</span>
+                    </div>
+                    <small class="wf-srv-ip" id="wf-ip-bak">{{ site_c.host if site_c else '192.168.1.18' }}:5432</small>
+                    <span class="wf-badge {{ 'badge-on' if db2_on else 'badge-off' }}" id="wf-badge-bak">
+                        <span class="wf-bd"></span> {{ 'Online' if db2_on else 'Offline' }}
+                    </span>
+                </div>
+                <div class="wf-hw wf-tower">
+                    <svg viewBox="0 0 92 64" width="88" height="60" aria-hidden="true">
+                        <rect x="4" y="4" width="84" height="56" rx="5" fill="#1f2937" stroke="#0f172a" stroke-width="2"/>
+                        <rect x="10" y="10" width="72" height="16" rx="2" fill="#374151"/>
+                        <rect x="10" y="30" width="72" height="24" rx="2" fill="#111827"/>
+                        <circle cx="46" cy="42" r="7" fill="none" stroke="#94a3b8" stroke-width="1.8"/>
+                        <text x="46" y="44.5" text-anchor="middle" fill="#cbd5e1" font-size="6.5" font-weight="700" font-family="sans-serif">DB2</text>
+                        <circle cx="17" cy="18" r="2.2" fill="{{ '#22c55e' if db2_on else '#ef4444' }}" id="wf-led-bak"/>
+                        <rect x="24" y="15" width="52" height="6" rx="1" fill="#1f2937"/>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- 7. FIREWALL -->
+            <div class="wf-node wf-pos-fw">
+                <div class="wf-cap cap-navy">
+                    <strong>Firewall</strong>
+                    <span class="wf-badge badge-on"><span class="wf-bd"></span> Online</span>
+                </div>
+                <div class="wf-hw">
+                    <svg viewBox="0 0 96 42" width="90" height="40" aria-hidden="true">
+                        <rect x="3" y="8" width="90" height="26" rx="4" fill="#0f172a" stroke="#1e293b" stroke-width="2"/>
+                        <rect x="10" y="16" width="10" height="10" rx="1.5" fill="#dc2626"/>
+                        <text x="54" y="24" text-anchor="middle" fill="#cbd5e1" font-size="7" font-weight="700" font-family="monospace">SECURITY</text>
+                        <circle cx="84" cy="15" r="2" fill="#22c55e"/>
+                        <circle cx="84" cy="24" r="2" fill="#22c55e"/>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- 8. INTERNET CLOUD -->
+            <div class="wf-node wf-pos-net">
+                <svg viewBox="0 0 88 56" width="84" height="54" aria-hidden="true">
+                    <path d="M24 44h44a13 13 0 0 0 2-25.8A18 18 0 0 0 36 14a14 14 0 0 0-12 30z" fill="#eff6ff" stroke="#2563eb" stroke-width="3"/>
+                    <text x="45" y="34" text-anchor="middle" fill="#1e3a8a" font-size="10.5" font-weight="700" font-family="sans-serif">Internet</text>
+                </svg>
+            </div>
+
+            <!-- 9. GLOBAL DSA (CENTRAL SERVER — LIVE: SITE A / 132.154.154.202) -->
+            <div class="wf-node wf-dsa-card wf-pos-dsa {{ 'is-online' if dsa_on else 'is-offline' }}" id="wf-card-dsa" title="Live Site A: {{ site_a.host if site_a else '132.154.154.202' }}:5432">
+                <div class="wf-cap {{ 'cap-navy' if dsa_on else 'cap-offline' }}" id="wf-cap-dsa">
+                    <strong>Global DSA</strong>
+                    <small>(Central Server)</small>
+                    <small class="wf-srv-ip" id="wf-ip-dsa">{{ site_a.host if site_a else '132.154.154.202' }}:5432</small>
+                    <span class="wf-badge {{ 'badge-on' if dsa_on else 'badge-off' }}" id="wf-badge-dsa">
+                        <span class="wf-bd"></span> {{ 'Online' if dsa_on else 'Offline' }}
+                    </span>
+                </div>
+                <div class="wf-hw">
+                    <svg viewBox="0 0 84 102" width="80" height="96" aria-hidden="true">
+                        <rect x="8" y="4" width="68" height="94" rx="5" fill="#1e293b" stroke="{{ '#0f172a' if dsa_on else '#dc2626' }}" stroke-width="2.5" id="wf-rack-dsa"/>
+                        <rect x="14" y="12" width="56" height="10" rx="1.5" fill="#0f172a"/><circle class="wf-dsa-led" cx="20" cy="17" r="2" fill="{{ '#22c55e' if dsa_on else '#ef4444' }}"/><circle cx="26" cy="17" r="1.8" fill="#38bdf8"/>
+                        <rect x="14" y="26" width="56" height="10" rx="1.5" fill="#0f172a"/><circle class="wf-dsa-led" cx="20" cy="31" r="2" fill="{{ '#22c55e' if dsa_on else '#ef4444' }}"/><circle cx="26" cy="31" r="1.8" fill="#38bdf8"/>
+                        <rect x="14" y="40" width="56" height="10" rx="1.5" fill="#0f172a"/><circle class="wf-dsa-led" cx="20" cy="45" r="2" fill="{{ '#22c55e' if dsa_on else '#ef4444' }}"/><circle cx="26" cy="45" r="1.8" fill="#38bdf8"/>
+                        <rect x="14" y="54" width="56" height="10" rx="1.5" fill="#0f172a"/><circle class="wf-dsa-led" cx="20" cy="59" r="2" fill="{{ '#22c55e' if dsa_on else '#ef4444' }}"/><circle cx="26" cy="59" r="1.8" fill="#f59e0b"/>
+                        <rect x="14" y="68" width="56" height="10" rx="1.5" fill="#0f172a"/><circle class="wf-dsa-led" cx="20" cy="73" r="2" fill="{{ '#22c55e' if dsa_on else '#ef4444' }}"/><circle cx="26" cy="73" r="1.8" fill="#38bdf8"/>
+                        <rect x="14" y="82" width="56" height="10" rx="1.5" fill="#0f172a"/><circle class="wf-dsa-led" cx="20" cy="87" r="2" fill="{{ '#22c55e' if dsa_on else '#ef4444' }}"/><circle class="wf-dsa-led" cx="26" cy="87" r="1.8" fill="{{ '#22c55e' if dsa_on else '#ef4444' }}"/>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- PING SERVER (HEALTH CHECK) -->
+            <div class="wf-node wf-pos-ping">
+                <div class="wf-hw">
+                    <svg viewBox="0 0 180 28" width="176" height="26" aria-hidden="true">
+                        <rect x="2" y="3" width="176" height="22" rx="4" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+                        <circle cx="14" cy="14" r="2.5" fill="#22c55e"/>
+                        <circle cx="23" cy="14" r="2.5" fill="#38bdf8"/>
+                        <rect x="34" y="10" width="102" height="8" rx="1.5" fill="#0f172a"/>
+                        <text x="85" y="16.2" text-anchor="middle" fill="#cbd5e1" font-size="6.5" font-weight="700" font-family="sans-serif">MONITOR</text>
+                        <circle cx="152" cy="14" r="2.2" fill="#22c55e"/>
+                        <circle cx="162" cy="14" r="2.2" fill="#22c55e"/>
+                    </svg>
+                </div>
+                <div class="wf-cap cap-navy">
+                    <strong>Ping Server (Health Check)</strong>
+                    <span class="wf-badge badge-on"><span class="wf-bd"></span> Online</span>
+                </div>
+            </div>
+
+            <!-- LEGEND -->
+            <div class="wf-box wf-legend">
+                <div class="wf-box-head head-navy">Legend</div>
+                <div class="wf-legend-grid">
+                    <div class="wf-leg-row"><span class="wf-leg-line line-g"></span> Data Flow (Live)</div>
+                    <div class="wf-leg-row"><span class="wf-dot-ok sm">&#10003;</span> Online / Healthy</div>
+                    <div class="wf-leg-row"><span class="wf-leg-line line-b"></span> Health Check / Monitoring</div>
+                    <div class="wf-leg-row"><span class="wf-dot-err sm">&times;</span> Offline / Issue</div>
+                    <div class="wf-leg-row"><span class="wf-leg-line line-o"></span> Backup / Replication</div>
+                    <div class="wf-leg-row"><span class="wf-dot-warn sm">!</span> Warning / Degraded</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM SYSTEM STATUS STRIP + ACTIVE ISSUE CARD -->
+    <div class="wf-status-bar">
+        <div class="wf-status-head">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="6 12 9 12 11 8 13 16 15 12 18 12"/></svg>
+            <div>
+                <strong>System Status (Live)</strong>
+                <small id="wf-last-updated">Last Updated: {{ cluster.site_a.last_checked or '—' }}</small>
+            </div>
+        </div>
+
+        <div class="wf-chips">
+            <div class="wf-chip chip-ok"><strong>Sensors</strong><span>5 / 6 Online</span></div>
+            <div class="wf-chip chip-ok"><strong>IoT Gateway</strong><span>Online</span></div>
+            <div class="wf-chip chip-ok"><strong>Core Switch</strong><span>Online</span></div>
+            <div class="wf-chip {{ 'chip-ok' if db1_on else 'chip-err' }}" id="wf-chip-db1"><strong>Database Server 1</strong><span id="wf-chip-txt-db1">{{ 'Online' if db1_on else 'Offline' }}</span></div>
+            <div class="wf-chip chip-ok" id="wf-chip-app"><strong>Application Host</strong><span id="wf-chip-txt-app">Online</span></div>
+            <div class="wf-chip {{ 'chip-ok' if db2_on else 'chip-err' }}" id="wf-chip-bak"><strong>Database Server 2</strong><span id="wf-chip-txt-bak">{{ 'Online' if db2_on else 'Offline' }}</span></div>
+            <div class="wf-chip chip-ok"><strong>Firewall</strong><span>Online</span></div>
+            <div class="wf-chip chip-ok"><strong>Ping Server</strong><span>Online</span></div>
+            <div class="wf-chip {{ 'chip-ok' if dsa_on else 'chip-err' }}" id="wf-chip-dsa"><strong>Global DSA</strong><span id="wf-chip-txt-dsa">{{ 'Online' if dsa_on else 'Offline' }}</span></div>
+        </div>
+
+        <div class="wf-issue-card" id="wf-issue-card">
+            <strong id="wf-issue-title">&#9888; Active Issue (1)</strong>
+            <ul id="wf-issue-list">
+                {% if not dsa_on %}<li>Global DSA (Site A &bull; 132.154.154.202) is DOWN</li>{% endif %}
+                {% if not db1_on %}<li>Database Server 1 (Site B &bull; 192.168.1.206) is DOWN</li>{% endif %}
+                {% if site_c and not db2_on %}<li>Database Server 2 (Site C &bull; 192.168.1.18) is DOWN</li>{% endif %}
+                <li>Sensor 5 (Vibration) is not sending data</li>
+            </ul>
+        </div>
+    </div>
+
+    <p class="wf-footnote">
+        Live status mapping: <strong>Global DSA</strong> &rarr; Site A (<code>132.154.154.202:5432</code>), <strong>Database Server 1</strong> &rarr; Site B (<code>192.168.1.206:5432</code>), <strong>Database Server 2</strong> &rarr; Site C (<code>192.168.1.18:5432</code>). <strong>Application Host Server</strong> stays Online while this app is running. Refreshed every 3.5s from <code>/api/cluster/status</code>.
+    </p>
+</div>
+
+<script>
+    (function () {
+        function setServerState(key, online, hostText) {
+            const card = document.getElementById('wf-card-' + key);
+            const badge = document.getElementById('wf-badge-' + key);
+            const led = document.getElementById('wf-led-' + key);
+            const chip = document.getElementById('wf-chip-' + key);
+            const chipTxt = document.getElementById('wf-chip-txt-' + key);
+            const ipEl = document.getElementById('wf-ip-' + key);
+
+            if (card) {
+                card.classList.toggle('is-online', online);
+                card.classList.toggle('is-offline', !online);
+            }
+            if (badge) {
+                badge.className = 'wf-badge ' + (online ? 'badge-on' : 'badge-off');
+                badge.innerHTML = '<span class="wf-bd"></span> ' + (online ? 'Online' : 'Offline');
+            }
+            if (led) led.setAttribute('fill', online ? '#22c55e' : '#ef4444');
+            if (chip) {
+                chip.classList.toggle('chip-ok', online);
+                chip.classList.toggle('chip-err', !online);
+            }
+            if (chipTxt) chipTxt.textContent = online ? 'Online' : 'Offline';
+            if (ipEl && hostText) ipEl.textContent = hostText;
+        }
+
+        function setDsaState(online, host) {
+            const card = document.getElementById('wf-card-dsa');
+            const cap = document.getElementById('wf-cap-dsa');
+            const badge = document.getElementById('wf-badge-dsa');
+            const rack = document.getElementById('wf-rack-dsa');
+            const chip = document.getElementById('wf-chip-dsa');
+            const chipTxt = document.getElementById('wf-chip-txt-dsa');
+            const ipEl = document.getElementById('wf-ip-dsa');
+
+            if (card) {
+                card.classList.toggle('is-online', online);
+                card.classList.toggle('is-offline', !online);
+            }
+            if (cap) {
+                cap.classList.toggle('cap-navy', online);
+                cap.classList.toggle('cap-offline', !online);
+            }
+            if (badge) {
+                badge.className = 'wf-badge ' + (online ? 'badge-on' : 'badge-off');
+                badge.innerHTML = '<span class="wf-bd"></span> ' + (online ? 'Online' : 'Offline');
+            }
+            if (rack) rack.setAttribute('stroke', online ? '#0f172a' : '#dc2626');
+            document.querySelectorAll('.wf-dsa-led').forEach(el => {
+                el.setAttribute('fill', online ? '#22c55e' : '#ef4444');
+            });
+            if (chip) {
+                chip.classList.toggle('chip-ok', online);
+                chip.classList.toggle('chip-err', !online);
+            }
+            if (chipTxt) chipTxt.textContent = online ? 'Online' : 'Offline';
+            if (ipEl && host) ipEl.textContent = host + ':5432';
+        }
+
+        async function pollWorkflow() {
+            try {
+                const res = await fetch('/api/cluster/status');
+                if (!res.ok) return;
+                const state = await res.json();
+                const nodes = state.nodes || [state.site_a, state.site_b].filter(Boolean);
+                const siteA = state.site_a; // Global DSA (132.154.154.202:5432)
+                const siteB = state.site_b; // Database Server 1 (192.168.1.206:5432)
+                const siteC = nodes[2] || null; // Database Server 2 (192.168.1.18:5432)
+
+                setDsaState(!!siteA?.is_online, siteA?.host || '132.154.154.202');
+                setServerState('db1', !!siteB?.is_online, (siteB?.host || '192.168.1.206') + ':5432');
+                // Application Host Server always stays Online while this app is running
+                setServerState('app', true, 'FastAPI • Port 8001');
+                setServerState('bak', !!siteC?.is_online, (siteC?.host || '192.168.1.18') + ':5432');
+
+                const upd = document.getElementById('wf-last-updated');
+                if (upd) {
+                    const ts = siteB?.last_checked || siteA?.last_checked || new Date().toLocaleTimeString();
+                    upd.textContent = 'Last Updated: ' + ts;
+                }
+
+                const issues = [];
+                if (!siteA?.is_online) issues.push(`Global DSA (Site A • ${siteA?.host || '132.154.154.202'}) is DOWN (No response / not reachable)`);
+                if (!siteB?.is_online) issues.push(`Database Server 1 (Site B • ${siteB?.host || '192.168.1.206'}) is DOWN (Database Server 2 continues operating)`);
+                if (siteC && !siteC.is_online) issues.push(`Database Server 2 (Site C • ${siteC.host || '192.168.1.18'}) is DOWN (No response / not reachable)`);
+                issues.push('Sensor 5 (Vibration) is not sending data');
+
+                const titleEl = document.getElementById('wf-issue-title');
+                const listEl = document.getElementById('wf-issue-list');
+                if (titleEl) titleEl.innerHTML = `&#9888; Active Issue (${issues.length})`;
+                if (listEl) listEl.innerHTML = issues.map(i => `<li>${i.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</li>`).join('');
+            } catch (_) {}
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            pollWorkflow();
+            setInterval(pollWorkflow, 3500);
+        });
+    })();
+</script>
+{% endblock %}

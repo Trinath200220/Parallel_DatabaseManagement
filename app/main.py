@@ -224,6 +224,26 @@ async def dashboard_page(request: Request):
     )
 
 
+@app.get("/workflow", response_class=HTMLResponse)
+async def workflow_page(request: Request):
+    user = get_current_user(request)
+    if not user:
+        return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
+    state = get_cluster_state()
+    return templates.TemplateResponse(
+        request=request,
+        name="workflow.html",
+        context={
+            "user": user,
+            "cluster": state,
+            "active_page": "workflow",
+            "page_heading": "Workflow",
+            "page_subheading": "DSA Platform Architecture & Live Data Flow",
+            "title": "Workflow | Industrial DSA Platform"
+        }
+    )
+
+
 @app.get("/database-nodes", response_class=HTMLResponse)
 async def database_nodes_page(request: Request):
     return RedirectResponse(url="/dashboard", status_code=status.HTTP_302_FOUND)
