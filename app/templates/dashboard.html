@@ -165,12 +165,12 @@
 
     <div class="exec-panel-body">
         <div class="server-cards-grid exec-nodes-grid" id="server-cards-grid">
-            <!-- SITE A CARD -->
+            <!-- SITE A CARD (Main Database) -->
             <article class="server-card glass-panel {{ 'card-offline' if not cluster.site_a.is_online else '' }}" id="card-site-a">
                 <div class="card-top">
                     <div class="node-meta">
                         <span class="node-tag primary-tag">PRIMARY (REMOTE)</span>
-                        <h3>Site A Database</h3>
+                        <h3>Main Database</h3>
                         <code class="node-address">132.154.154.202:5432 &bull; demobariflo_db</code>
                     </div>
                     <div class="status-pill {{ 'online' if cluster.site_a.is_online else 'offline' }}" id="status-badge-a">
@@ -200,23 +200,23 @@
 
                 <div class="card-actions">
                     <div class="action-desc">
-                        <strong>Simulate Site A Disconnect / Stop</strong>
-                        <p>Stops Site A traffic; triggers instant failover.</p>
+                        <strong>Simulate Main Database Disconnect / Stop</strong>
+                        <p>Stops Main Database traffic; triggers instant failover.</p>
                     </div>
                     <button class="btn-toggle {{ 'active-off' if cluster.site_a.simulated_offline else '' }}"
                             id="toggle-sim-a"
                             onclick="toggleSimulatedFailover('site_a')">
-                        {{ 'Restore Site A' if cluster.site_a.simulated_offline else 'Disconnect' }}
+                        {{ 'Restore Main Database' if cluster.site_a.simulated_offline else 'Disconnect' }}
                     </button>
                 </div>
             </article>
 
-            <!-- SITE B CARD -->
+            <!-- SITE B CARD (Backup Database) -->
             <article class="server-card glass-panel {{ 'card-offline' if not cluster.site_b.is_online else '' }}" id="card-site-b">
                 <div class="card-top">
                     <div class="node-meta">
                         <span class="node-tag secondary-tag">FAILOVER (LOCAL)</span>
-                        <h3>Site B Database</h3>
+                        <h3>Backup Database</h3>
                         <code class="node-address">192.168.1.206:5432 &bull; siteb_database</code>
                     </div>
                     <div class="status-pill {{ 'online' if cluster.site_b.is_online else 'offline' }}" id="status-badge-b">
@@ -246,13 +246,13 @@
 
                 <div class="card-actions">
                     <div class="action-desc">
-                        <strong>Simulate Site B Disconnect / Stop</strong>
-                        <p>Stops Site B traffic; runs on Primary.</p>
+                        <strong>Simulate Backup Database Disconnect / Stop</strong>
+                        <p>Stops Backup Database traffic; runs on Primary.</p>
                     </div>
                     <button class="btn-toggle {{ 'active-off' if cluster.site_b.simulated_offline else '' }}"
                             id="toggle-sim-b"
                             onclick="toggleSimulatedFailover('site_b')">
-                        {{ 'Restore Site B' if cluster.site_b.simulated_offline else 'Disconnect' }}
+                        {{ 'Restore Backup Database' if cluster.site_b.simulated_offline else 'Disconnect' }}
                     </button>
                 </div>
             </article>
@@ -294,7 +294,7 @@
                         {% endif %}
                     </div>
                     <div class="ehc-meta">
-                        <strong>{{ n.name }}</strong>
+                        <strong>{{ 'Main Database' if n.id == 'site_a' else ('Backup Database' if n.id == 'site_b' else n.name) }}</strong>
                         <span class="ehc-role {{ 'role-primary' if n.id == 'site_a' else 'role-standby' }}">
                             {{ 'Primary' if n.id == 'site_a' else ('Standby' if n.id == 'site_b' else 'Replica') }}
                         </span>
@@ -370,7 +370,7 @@
                                     {% if is_p %}<span class="crown-icon">&#128081;</span> Primary{% else %}<span class="db-dot-icon">&#128451;</span> Standby {{ loop.index0 }}{% endif %}
                                 </span>
                             </td>
-                            <td><strong>{{ n.name }}</strong></td>
+                            <td><strong>{{ 'Main Database' if n.id == 'site_a' else ('Backup Database' if n.id == 'site_b' else n.name) }}</strong></td>
                             <td class="font-mono text-muted">{{ n.host }}</td>
                             <td>
                                 {% if not n.is_online %}
@@ -530,7 +530,7 @@
                             <div class="ehc-top">
                                 <div class="ehc-icon ${isA ? 'ehc-primary' : (isB ? 'ehc-standby' : 'ehc-addon')}">${iconSvg}</div>
                                 <div class="ehc-meta">
-                                    <strong>${esc(n.name)}</strong>
+                                    <strong>${esc(isA ? 'Main Database' : (isB ? 'Backup Database' : n.name))}</strong>
                                     <span class="ehc-role ${isA ? 'role-primary' : 'role-standby'}">${isA ? 'Primary' : (isB ? 'Standby' : 'Replica')}</span>
                                     <span class="ehc-status ${n.is_online ? 'status-on' : 'status-off'}"><span class="status-light"></span> ${n.is_online ? 'Online' : 'Offline'}</span>
                                 </div>
@@ -564,10 +564,11 @@
                             ? '<span class="rep-badge rep-offline">Offline</span>'
                             : (isP ? '<span class="rep-badge rep-active">Active</span>' : '<span class="rep-badge rep-streaming">Streaming</span>');
                         const roleHtml = isP ? '<span class="crown-icon">&#128081;</span> Primary' : `<span class="db-dot-icon">&#128451;</span> Standby ${idx}`;
+                        const dispName = n.id === 'site_a' ? 'Main Database' : (n.id === 'site_b' ? 'Backup Database' : n.name);
                         return `
                         <tr>
                             <td><span class="rep-role-cell">${roleHtml}</span></td>
-                            <td><strong>${esc(n.name)}</strong></td>
+                            <td><strong>${esc(dispName)}</strong></td>
                             <td class="font-mono text-muted">${esc(n.host)}</td>
                             <td>${badge}</td>
                             <td class="font-mono">${n.is_online ? esc(n.latency_ms) + ' ms' : '—'}</td>

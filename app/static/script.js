@@ -184,8 +184,9 @@ async function fetchClusterStatus() {
         const state = await res.json();
 
         // Update Serving node pill
+        const displayPrimary = (val) => (val || '').replace(/Site A/g, 'Main Database').replace(/Site B/g, 'Backup Database');
         const servingEl = document.getElementById('current-serving-node');
-        if (servingEl) servingEl.textContent = state.active_primary;
+        if (servingEl) servingEl.textContent = displayPrimary(state.active_primary);
 
         const primaryDot = document.getElementById('primary-dot');
         if (primaryDot) {
@@ -216,12 +217,12 @@ async function fetchClusterStatus() {
         if (bannerWrapper && bannerTitle && bannerDesc) {
             if (!state.site_a.is_online) {
                 bannerWrapper.className = 'failover-banner warning';
-                bannerTitle.textContent = 'FAILOVER ACTIVE: Traffic automatically rerouted to Site B';
-                bannerDesc.textContent = 'Site A is offline. The application continues running without disruption on Site B (Local 192.168.1.206).';
+                bannerTitle.textContent = 'FAILOVER ACTIVE: Traffic automatically rerouted to Backup Database';
+                bannerDesc.textContent = 'Main Database is offline. The application continues running without disruption on Backup Database (Local 192.168.1.206).';
             } else if (!state.site_b.is_online) {
                 bannerWrapper.className = 'failover-banner warning';
-                bannerTitle.textContent = 'SECONDARY OFFLINE: Running on Site A Primary';
-                bannerDesc.textContent = 'Site B is currently unavailable. Writes are committing to Site A; changes will sync upon recovery.';
+                bannerTitle.textContent = 'SECONDARY OFFLINE: Running on Main Database Primary';
+                bannerDesc.textContent = 'Backup Database is currently unavailable. Writes are committing to Main Database; changes will sync upon recovery.';
             } else {
                 bannerWrapper.className = 'failover-banner info';
                 bannerTitle.textContent = 'CLUSTER STATUS: High Availability Active-Active Ready';
@@ -256,7 +257,7 @@ async function fetchClusterStatus() {
             if (valFilesA) {
                 if (state.site_a.is_online) {
                     valFilesA.textContent = `${state.site_a.file_count ?? 0} Files`;
-                    valFilesA.title = 'Files synchronized on Site A';
+                    valFilesA.title = 'Files synchronized on Main Database';
                 } else {
                     valFilesA.textContent = 'Node Stopped';
                     valFilesA.title = 'Database node is stopped — files are safely preserved on active database';
@@ -266,10 +267,10 @@ async function fetchClusterStatus() {
             if (toggleSimA) {
                 if (state.site_a.simulated_offline) {
                     toggleSimA.className = 'btn-toggle active-off';
-                    toggleSimA.textContent = 'Restore & Reconnect Site A';
+                    toggleSimA.textContent = 'Restore & Reconnect Main Database';
                 } else {
                     toggleSimA.className = 'btn-toggle';
-                    toggleSimA.textContent = 'Disconnect Site A';
+                    toggleSimA.textContent = 'Disconnect Main Database';
                 }
             }
         }
@@ -301,7 +302,7 @@ async function fetchClusterStatus() {
             if (valFilesB) {
                 if (state.site_b.is_online) {
                     valFilesB.textContent = `${state.site_b.file_count ?? 0} Files`;
-                    valFilesB.title = 'Files synchronized on Site B';
+                    valFilesB.title = 'Files synchronized on Backup Database';
                 } else {
                     valFilesB.textContent = 'Node Stopped';
                     valFilesB.title = 'Database node is stopped — files are safely preserved on active database';
@@ -311,10 +312,10 @@ async function fetchClusterStatus() {
             if (toggleSimB) {
                 if (state.site_b.simulated_offline) {
                     toggleSimB.className = 'btn-toggle active-off';
-                    toggleSimB.textContent = 'Restore & Reconnect Site B';
+                    toggleSimB.textContent = 'Restore & Reconnect Backup Database';
                 } else {
                     toggleSimB.className = 'btn-toggle';
-                    toggleSimB.textContent = 'Disconnect Site B';
+                    toggleSimB.textContent = 'Disconnect Backup Database';
                 }
             }
         }

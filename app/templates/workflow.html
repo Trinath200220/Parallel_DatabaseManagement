@@ -155,8 +155,8 @@
                 </div>
             </div>
 
-            <!-- 4. DATABASE SERVER 1 (LIVE: SITE B / 192.168.1.206) -->
-            <div class="wf-server wf-pos-db1 {{ 'is-online' if db1_on else 'is-offline' }}" id="wf-card-db1" title="Live Site B: {{ site_b.host if site_b else '' }}">
+            <!-- 4. DATABASE SERVER 1 (LIVE: BACKUP DATABASE / 192.168.1.206) -->
+            <div class="wf-server wf-pos-db1 {{ 'is-online' if db1_on else 'is-offline' }}" id="wf-card-db1" title="Live Backup Database: {{ site_b.host if site_b else '' }}">
                 <div class="wf-srv-cap" id="wf-cap-db1">
                     <div class="wf-srv-cap-row">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
@@ -255,8 +255,8 @@
                 </svg>
             </div>
 
-            <!-- 9. GLOBAL DSA (CENTRAL SERVER — LIVE: SITE A / 132.154.154.202) -->
-            <div class="wf-node wf-dsa-card wf-pos-dsa {{ 'is-online' if dsa_on else 'is-offline' }}" id="wf-card-dsa" title="Live Site A: {{ site_a.host if site_a else '132.154.154.202' }}:5432">
+            <!-- 9. GLOBAL DSA (CENTRAL SERVER — LIVE: MAIN DATABASE / 132.154.154.202) -->
+            <div class="wf-node wf-dsa-card wf-pos-dsa {{ 'is-online' if dsa_on else 'is-offline' }}" id="wf-card-dsa" title="Live Main Database: {{ site_a.host if site_a else '132.154.154.202' }}:5432">
                 <div class="wf-cap {{ 'cap-navy' if dsa_on else 'cap-offline' }}" id="wf-cap-dsa">
                     <strong>Global DSA</strong>
                     <small>(Central Server)</small>
@@ -337,8 +337,8 @@
         <div class="wf-issue-card" id="wf-issue-card">
             <strong id="wf-issue-title">&#9888; Active Issue (1)</strong>
             <ul id="wf-issue-list">
-                {% if not dsa_on %}<li>Global DSA (Site A &bull; 132.154.154.202) is DOWN</li>{% endif %}
-                {% if not db1_on %}<li>Database Server 1 (Site B &bull; 192.168.1.206) is DOWN</li>{% endif %}
+                {% if not dsa_on %}<li>Global DSA (Main Database &bull; 132.154.154.202) is DOWN</li>{% endif %}
+                {% if not db1_on %}<li>Database Server 1 (Backup Database &bull; 192.168.1.206) is DOWN</li>{% endif %}
                 {% if site_c and not db2_on %}<li>Database Server 2 (Site C &bull; 192.168.1.18) is DOWN</li>{% endif %}
                 <li>Sensor 5 (Vibration) is not sending data</li>
             </ul>
@@ -346,7 +346,7 @@
     </div>
 
     <p class="wf-footnote">
-        Live status mapping: <strong>Global DSA</strong> &rarr; Site A (<code>132.154.154.202:5432</code>), <strong>Database Server 1</strong> &rarr; Site B (<code>192.168.1.206:5432</code>), <strong>Database Server 2</strong> &rarr; Site C (<code>192.168.1.18:5432</code>). <strong>Application Host Server</strong> stays Online while this app is running. Refreshed every 3.5s.
+        Live status mapping: <strong>Global DSA</strong> &rarr; Main Database (<code>132.154.154.202:5432</code>), <strong>Database Server 1</strong> &rarr; Backup Database (<code>192.168.1.206:5432</code>), <strong>Database Server 2</strong> &rarr; Site C (<code>192.168.1.18:5432</code>). <strong>Application Host Server</strong> stays Online while this app is running. Refreshed every 3.5s.
     </p>
 </div>
 
@@ -433,8 +433,8 @@
                 }
 
                 const issues = [];
-                if (!siteA?.is_online) issues.push(`Global DSA (Site A • ${siteA?.host || '132.154.154.202'}) is DOWN (No response / not reachable)`);
-                if (!siteB?.is_online) issues.push(`Database Server 1 (Site B • ${siteB?.host || '192.168.1.206'}) is DOWN (Database Server 2 continues operating)`);
+                if (!siteA?.is_online) issues.push(`Global DSA (Main Database • ${siteA?.host || '132.154.154.202'}) is DOWN (No response / not reachable)`);
+                if (!siteB?.is_online) issues.push(`Database Server 1 (Backup Database • ${siteB?.host || '192.168.1.206'}) is DOWN (Database Server 2 continues operating)`);
                 if (siteC && !siteC.is_online) issues.push(`Database Server 2 (Site C • ${siteC.host || '192.168.1.18'}) is DOWN (No response / not reachable)`);
                 issues.push('Sensor 5 (Vibration) is not sending data');
 

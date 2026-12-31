@@ -122,7 +122,7 @@
                 <div class="cluster-pill" id="cluster-serving-pill">
                     <span class="pulsing-dot active" id="primary-dot"></span>
                     <span class="pill-label">SERVING FROM:</span>
-                    <span class="pill-value" id="current-serving-node">{{ cluster.active_primary }}</span>
+                    <span class="pill-value" id="current-serving-node">{{ cluster.active_primary | replace('Site A', 'Main Database') | replace('Site B', 'Backup Database') }}</span>
                 </div>
                 <a href="/add-database" class="btn-add-db" id="btn-add-db-top" title="Add another database to cluster">
                     <span class="btn-icon">&#10010;</span>
@@ -258,7 +258,7 @@
     <!-- TOAST NOTIFICATION CONTAINER -->
     <div id="toast-container" class="toast-container"></div>
 
-    <script src="/static/script.js?v=2"></script>
+    <script src="/static/script.js?v=3"></script>
     <script>
         (function () {
             const body = document.body;
