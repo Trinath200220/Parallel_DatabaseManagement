@@ -14,10 +14,12 @@ from fastapi import HTTPException
 import app.database as db
 import app.main as main_app
 from app.report_card import (
+    _read_dashboard_site_labels,
     build_cluster_caption,
     build_cluster_report_html,
     display_active_primary,
     display_node_name,
+    get_report_now,
     render_html_to_png,
 )
 from app.telegram_alerts import TelegramAlerter
@@ -67,13 +69,14 @@ class TestTelegramAlerter(unittest.TestCase):
         sent = []
         alerter.enqueue = lambda key, text, bypass_cooldown=False, **kwargs: sent.append((key, text, bypass_cooldown, kwargs))
 
+        label_a, label_b = _read_dashboard_site_labels()
         alerter.notify_started({
             "active_primary": "Site A (Primary)",
             "nodes": [{"id": "site_a", "name": "Site A", "host": "1.2.3.4", "port": 5432, "db": "db1", "is_online": True}],
         })
         self.assertEqual(sent[-1][0], "startup")
         self.assertTrue(sent[-1][2])
-        self.assertIn("Main Database: ONLINE (1.2.3.4:5432/db1)", sent[-1][1])
+        self.assertIn(f"{label_a}: ONLINE (1.2.3.4:5432/db1)", sent[-1][1])
 
         alerter.notify_node(
             {"id": "site_a", "name": "Site A", "host": "1.2.3.4", "port": 5432, "db": "db1", "last_error": "Simulated Outage Enabled by User"},
@@ -82,8 +85,8 @@ class TestTelegramAlerter(unittest.TestCase):
         )
         self.assertEqual(sent[-1][0], "down:site_a")
         self.assertIn("SIMULATED OUTAGE", sent[-1][1])
-        self.assertIn("Main Database", sent[-1][1])
-        self.assertIn("Now serving from: Backup Database (Failover Active)", sent[-1][1])
+        self.assertIn(label_a, sent[-1][1])
+        self.assertIn(f"Now serving from: {label_b} (Failover Active)", sent[-1][1])
 
         alerter.notify_node(
             {"id": "site_a", "name": "Site A", "host": "1.2.3.4", "port": 5432, "db": "db1"},
@@ -176,13 +179,17 @@ class TestTelegramAlerter(unittest.TestCase):
         self.assertEqual(display_active_primary("Site A (Primary)", nodes), "Delhi Primary (Primary)")
         self.assertEqual(display_active_primary("Site B (Failover Active)", nodes), "Mumbai Standby (Failover Active)")
 
+        label_a, label_b = _read_dashboard_site_labels()
         default_nodes = [
             {"id": "site_a", "name": "Site A (Remote 132.154.154.202)"},
             {"id": "site_b", "name": "Site B (Local 192.168.1.206)"},
         ]
-        self.assertEqual(display_node_name(default_nodes[0]), "Main Database")
-        self.assertEqual(display_node_name(default_nodes[1]), "Backup Database")
-        self.assertEqual(display_active_primary("Site A (Primary)", default_nodes), "Main Database (Primary)")
+        self.assertEqual(display_node_name(default_nodes[0]), label_a)
+        self.assertEqual(display_node_name(default_nodes[1]), label_b)
+        self.assertEqual(display_active_primary("Site A (Primary)", default_nodes), f"{label_a} (Primary)")
+
+        now_ist = get_report_now()
+        self.assertEqual(now_ist.tzname(), "IST")
 
     def test_deliver_photo_and_text_fallback(self):
         alerter = self._make_alerter()

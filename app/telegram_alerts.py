@@ -24,6 +24,7 @@ from app.report_card import (
     build_cluster_report_html,
     display_active_primary,
     display_node_name,
+    get_report_now,
     render_html_to_png,
 )
 
@@ -117,7 +118,8 @@ class TelegramAlerter:
         db = node.get("db") or ""
         reason = (node.get("last_error") or "").strip()
         simulated = "simulated" in reason.lower()
-        when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        when_dt = get_report_now()
+        when = when_dt.strftime(f"%Y-%m-%d %H:%M:%S {when_dt.tzname() or 'IST'}")
 
         if online:
             text = (
@@ -185,7 +187,8 @@ class TelegramAlerter:
         active_primary: str,
         cluster_state: Optional[Dict[str, Any]] = None,
     ) -> None:
-        when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        when_dt = get_report_now()
+        when = when_dt.strftime(f"%Y-%m-%d %H:%M:%S {when_dt.tzname() or 'IST'}")
         text = (
             f"ALL DATABASES OFFLINE\n\n"
             f"Server: {self.server_name}\n"

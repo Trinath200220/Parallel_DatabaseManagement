@@ -4,7 +4,7 @@ Visual HTML-to-PNG cluster health report card generator for Telegram alerts.
 Matches the SERVER_HEALTH_MONITORING report card design (Image 2) and renders
 it to a crisp PNG via Playwright or headless Chromium/Google Chrome.
 """
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from html import escape
 import os
 import re
@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tempfile
 from typing import Any, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 CARD_STYLE = """
@@ -206,6 +207,21 @@ def _progress_bar(label: str, pct: Optional[float]) -> str:
     )
 
 
+def get_report_now() -> datetime:
+    """Return current time in configured report timezone (defaults to Asia/Kolkata IST)."""
+    tz_name = (
+        os.getenv("TELEGRAM_TIMEZONE")
+        or os.getenv("REPORT_TIMEZONE")
+        or os.getenv("TZ")
+        or "Asia/Kolkata"
+    ).strip()
+    try:
+        tz = ZoneInfo(tz_name)
+    except (ZoneInfoNotFoundError, Exception):
+        tz = timezone(timedelta(hours=5, minutes=30), name="IST")
+    return datetime.now(timezone.utc).astimezone(tz)
+
+
 def build_cluster_report_html(
     cluster_state: Dict[str, Any],
     *,
@@ -216,8 +232,8 @@ def build_cluster_report_html(
     banner_text: Optional[str] = None,
 ) -> str:
     """Build a self-contained HTML report card matching SERVER_HEALTH_MONITORING."""
-    now = datetime.now().astimezone()
-    tz_label = now.tzname() or "UTC"
+    now = get_report_now()
+    tz_label = now.tzname() or "IST"
     date_str = now.strftime("%d %b %Y")
     time_str = f"{now.strftime('%I:%M:%S %p')} {tz_label}"
 
