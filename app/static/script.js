@@ -184,7 +184,7 @@ async function fetchClusterStatus() {
         const state = await res.json();
 
         // Update Serving node pill
-        const displayPrimary = (val) => (val || '').replace(/Site A/g, 'Main Database').replace(/Site B/g, 'Backup Database');
+        const displayPrimary = (val) => (val || '').replace(/Site A/g, 'Global Database').replace(/Site B/g, 'Main Database');
         const servingEl = document.getElementById('current-serving-node');
         if (servingEl) servingEl.textContent = displayPrimary(state.active_primary);
 
@@ -217,12 +217,12 @@ async function fetchClusterStatus() {
         if (bannerWrapper && bannerTitle && bannerDesc) {
             if (!state.site_a.is_online) {
                 bannerWrapper.className = 'failover-banner warning';
-                bannerTitle.textContent = 'FAILOVER ACTIVE: Traffic automatically rerouted to Backup Database';
-                bannerDesc.textContent = 'Main Database is offline. The application continues running without disruption on Backup Database (Local 192.168.1.206).';
+                bannerTitle.textContent = 'FAILOVER ACTIVE: Traffic automatically rerouted to Main Database';
+                bannerDesc.textContent = 'Global Database is offline. The application continues running without disruption on Main Database (Local 192.168.1.206).';
             } else if (!state.site_b.is_online) {
                 bannerWrapper.className = 'failover-banner warning';
-                bannerTitle.textContent = 'SECONDARY OFFLINE: Running on Main Database Primary';
-                bannerDesc.textContent = 'Backup Database is currently unavailable. Writes are committing to Main Database; changes will sync upon recovery.';
+                bannerTitle.textContent = 'SECONDARY OFFLINE: Running on Global Database Primary';
+                bannerDesc.textContent = 'Main Database is currently unavailable. Writes are committing to Global Database; changes will sync upon recovery.';
             } else {
                 bannerWrapper.className = 'failover-banner info';
                 bannerTitle.textContent = 'CLUSTER STATUS: High Availability Active-Active Ready';
@@ -257,7 +257,7 @@ async function fetchClusterStatus() {
             if (valFilesA) {
                 if (state.site_a.is_online) {
                     valFilesA.textContent = `${state.site_a.file_count ?? 0} Files`;
-                    valFilesA.title = 'Files synchronized on Main Database';
+                    valFilesA.title = 'Files synchronized on Global Database';
                 } else {
                     valFilesA.textContent = 'Node Stopped';
                     valFilesA.title = 'Database node is stopped — files are safely preserved on active database';
@@ -267,10 +267,10 @@ async function fetchClusterStatus() {
             if (toggleSimA) {
                 if (state.site_a.simulated_offline) {
                     toggleSimA.className = 'btn-toggle active-off';
-                    toggleSimA.textContent = 'Restore & Reconnect Main Database';
+                    toggleSimA.textContent = 'Restore & Reconnect Global Database';
                 } else {
                     toggleSimA.className = 'btn-toggle';
-                    toggleSimA.textContent = 'Disconnect Main Database';
+                    toggleSimA.textContent = 'Disconnect Global Database';
                 }
             }
         }
@@ -302,7 +302,7 @@ async function fetchClusterStatus() {
             if (valFilesB) {
                 if (state.site_b.is_online) {
                     valFilesB.textContent = `${state.site_b.file_count ?? 0} Files`;
-                    valFilesB.title = 'Files synchronized on Backup Database';
+                    valFilesB.title = 'Files synchronized on Main Database';
                 } else {
                     valFilesB.textContent = 'Node Stopped';
                     valFilesB.title = 'Database node is stopped — files are safely preserved on active database';
@@ -312,10 +312,10 @@ async function fetchClusterStatus() {
             if (toggleSimB) {
                 if (state.site_b.simulated_offline) {
                     toggleSimB.className = 'btn-toggle active-off';
-                    toggleSimB.textContent = 'Restore & Reconnect Backup Database';
+                    toggleSimB.textContent = 'Restore & Reconnect Main Database';
                 } else {
                     toggleSimB.className = 'btn-toggle';
-                    toggleSimB.textContent = 'Disconnect Backup Database';
+                    toggleSimB.textContent = 'Disconnect Main Database';
                 }
             }
         }
@@ -339,12 +339,13 @@ async function fetchClusterStatus() {
                     serverCardsGrid.appendChild(card);
                 }
 
+                const dispNodeName = node.host === '192.168.1.18' ? 'Backup Database' : node.name;
                 card.className = `server-card glass-panel ${node.is_online ? '' : 'card-offline'}`;
                 card.innerHTML = `
                     <div class="card-top">
                         <div class="node-meta">
                             <span class="node-tag secondary-tag">DYNAMIC ADDON</span>
-                            <h3>${node.name}</h3>
+                            <h3>${dispNodeName}</h3>
                             <code class="node-address">${node.host}:${node.port} &bull; ${node.db}</code>
                         </div>
                         <div class="status-pill ${node.is_online ? 'online' : 'offline'}" id="status-badge-${node.id}">
@@ -373,11 +374,11 @@ async function fetchClusterStatus() {
                     <div class="card-actions">
                         <div class="action-desc">
                             <strong>Simulate Disconnect / Stop</strong>
-                            <p>Stops ${node.name} traffic to test failover routing.</p>
+                            <p>Stops ${dispNodeName} traffic to test failover routing.</p>
                         </div>
                         <button class="btn-toggle ${node.simulated_offline ? 'active-off' : ''}" 
                                 onclick="toggleSimulatedFailover('${node.id}')">
-                            ${node.simulated_offline ? 'Restore ' + node.name : 'Disconnect ' + node.name}
+                            ${node.simulated_offline ? 'Restore ' + dispNodeName : 'Disconnect ' + dispNodeName}
                         </button>
                     </div>
                 `;
