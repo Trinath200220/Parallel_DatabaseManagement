@@ -18,6 +18,7 @@ from sqlalchemy.exc import OperationalError, DBAPIError
 from app.models import Base, Account, User, LoginLog, StoredFile
 from app.security import hash_password
 from app.metrics_collector import fetch_host_metrics, fetch_pg_sql_metrics
+from app.telegram_alerts import telegram_alerter
 
 load_dotenv()
 logger = logging.getLogger("parallel_db")
@@ -599,6 +600,18 @@ def check_node_health(node_key: str, force: bool = False) -> Tuple[bool, float, 
         return False, round(latency, 2), str(e), 0, 0
 
 
+def _compute_active_primary(node_keys: List[str]) -> str:
+    """Determine the active primary label from current online cluster_state."""
+    for k in node_keys:
+        if cluster_state.get(k, {}).get("is_online", False):
+            if k == "site_a":
+                return "Site A (Primary)"
+            if k == "site_b":
+                return "Site B (Failover Active)"
+            return f"{cluster_state[k]['name']} (Active)"
+    return "ALL NODES OFFLINE"
+
+
 def refresh_cluster_health(force: bool = False) -> Dict[str, Any]:
     """Perform health checks on all cluster databases concurrently with TTL caching."""
     global _last_health_refresh_ts
@@ -626,7 +639,7 @@ def refresh_cluster_health(force: bool = False) -> Dict[str, Any]:
     finally:
         _health_lock.release()
 
-    active_primary = None
+    transitions: List[Tuple[str, bool]] = []
     for k in node_keys:
         online, lat, err, count, f_count = results[k]
         old_online = cluster_state[k].get("is_online", True)
@@ -648,6 +661,7 @@ def refresh_cluster_health(force: bool = False) -> Dict[str, Any]:
 
         # Detect transitions
         if old_online and not online:
+            transitions.append((k, False))
             msg = f"Database {cluster_state[k]['name']} is STOPPED! Automatic failover activated."
             record_failover_event("DATABASE_STOPPED", msg, cluster_state[k]["name"], "Available Nodes")
             try:
@@ -662,6 +676,7 @@ def refresh_cluster_health(force: bool = False) -> Dict[str, Any]:
             except Exception:
                 pass
         elif not old_online and online:
+            transitions.append((k, True))
             msg = f"Database {cluster_state[k]['name']} is back ONLINE. Cluster redundancy re-established."
             record_failover_event("DATABASE_RECOVERED", msg, "Cluster", cluster_state[k]["name"])
             try:
@@ -682,16 +697,15 @@ def refresh_cluster_health(force: bool = False) -> Dict[str, Any]:
             except Exception as se:
                 logger.error(f"[Auto-Recovery Sync Error] {se}")
 
-        if online and active_primary is None:
-            if k == "site_a":
-                active_primary = "Site A (Primary)"
-            elif k == "site_b":
-                active_primary = "Site B (Failover Active)"
-            else:
-                active_primary = f"{cluster_state[k]['name']} (Active)"
-
-    cluster_state["active_primary"] = active_primary or "ALL NODES OFFLINE"
+    cluster_state["active_primary"] = _compute_active_primary(node_keys)
     cluster_state["nodes"] = [cluster_state[k] for k in node_keys]
+
+    if transitions:
+        for k, is_up in transitions:
+            telegram_alerter.notify_node(cluster_state[k], is_up, cluster_state["active_primary"], cluster_state=cluster_state)
+        if cluster_state["active_primary"] == "ALL NODES OFFLINE" and any(not is_up for _, is_up in transitions):
+            telegram_alerter.notify_all_down(cluster_state["active_primary"], cluster_state=cluster_state)
+
     return cluster_state
 
 
@@ -729,14 +743,21 @@ def execute_read_with_failover(query_func: Callable[[Session], Any]) -> Tuple[An
         except Exception as e:
             attempted_nodes.append(f"{cluster_state[node_key]['name']}: {e}")
             logger.error(f"[Failover] Query on {cluster_state[node_key]['name']} failed: {e}. Trying next node...")
+            was_online = cluster_state[node_key].get("is_online", False)
             cluster_state[node_key]["is_online"] = False
             cluster_state[node_key]["last_error"] = str(e)
+            cluster_state["active_primary"] = _compute_active_primary(node_keys)
             record_failover_event(
                 "DATABASE_STOPPED",
                 f"{cluster_state[node_key]['name']} query failed: {str(e)[:120]}. Redirecting to next node.",
                 cluster_state[node_key]["name"],
                 "Next Node"
             )
+            if was_online:
+                cluster_state["nodes"] = [cluster_state[k] for k in node_keys if k in cluster_state]
+                telegram_alerter.notify_node(cluster_state[node_key], False, cluster_state["active_primary"], cluster_state=cluster_state)
+                if cluster_state["active_primary"] == "ALL NODES OFFLINE":
+                    telegram_alerter.notify_all_down(cluster_state["active_primary"], cluster_state=cluster_state)
 
     raise RuntimeError(f"All online database servers failed to respond! Attempts: {'; '.join(attempted_nodes) or 'No online nodes'}")
 
@@ -1588,6 +1609,7 @@ def init_databases():
     except Exception as e:
         logger.error(f"[Init] Initial sync error: {e}")
 
-    # 6. Refresh health state
+    # 6. Refresh health state and send startup notification
     refresh_cluster_health()
+    telegram_alerter.notify_started(cluster_state)
     logger.info(f"[Init] Database cluster initialization complete. Active: {cluster_state['active_primary']}")

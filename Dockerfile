@@ -7,10 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install minimal OS dependencies required for healthcheck and PostgreSQL libraries
+# Install minimal OS dependencies required for healthcheck, PostgreSQL, and headless Chromium report rendering
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     libpq5 \
+    chromium \
+    fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies first for caching efficiency
