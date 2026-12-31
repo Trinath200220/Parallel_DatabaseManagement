@@ -7,10 +7,11 @@ it to a crisp PNG via Playwright or headless Chromium/Google Chrome.
 from datetime import datetime
 from html import escape
 import os
+import re
 import shutil
 import subprocess
 import tempfile
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 
 CARD_STYLE = """
@@ -94,19 +95,57 @@ main.report-card { width: 1050px; background: #ffffff; border-radius: 22px; padd
 
 _DEFAULT_SITE_A_PREFIX = "Site A ("
 _DEFAULT_SITE_B_PREFIX = "Site B ("
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _read_dashboard_site_labels() -> Tuple[str, str]:
+    """Read the current Site A / Site B display names directly from the dashboard UI files."""
+    label_a = "Main Database"
+    label_b = "Backup Database"
+
+    script_path = os.path.join(_APP_DIR, "static", "script.js")
+    if os.path.isfile(script_path):
+        try:
+            with open(script_path, "r", encoding="utf-8") as f:
+                js = f.read()
+            ma = re.search(r"replace\(/Site A/g,\s*['\"]([^'\"]+)['\"]\)", js)
+            mb = re.search(r"replace\(/Site B/g,\s*['\"]([^'\"]+)['\"]\)", js)
+            if ma:
+                label_a = ma.group(1).strip()
+            if mb:
+                label_b = mb.group(1).strip()
+            if ma or mb:
+                return label_a, label_b
+        except Exception:
+            pass
+
+    dash_path = os.path.join(_APP_DIR, "templates", "dashboard.html")
+    if os.path.isfile(dash_path):
+        try:
+            with open(dash_path, "r", encoding="utf-8") as f:
+                html = f.read()
+            ma = re.search(r"<!--\s*SITE A CARD.*?<h3>([^<]+)</h3>", html, re.DOTALL)
+            mb = re.search(r"<!--\s*SITE B CARD.*?<h3>([^<]+)</h3>", html, re.DOTALL)
+            if ma:
+                label_a = ma.group(1).strip()
+            if mb:
+                label_b = mb.group(1).strip()
+        except Exception:
+            pass
+
+    return label_a, label_b
 
 
 def display_node_name(node: Dict[str, Any]) -> str:
     """Return the dynamic dashboard display name for a cluster node."""
     node_id = str(node.get("id") or "").strip().lower()
     raw_name = str(node.get("name") or "").strip()
-    if node_id == "site_a":
-        if not raw_name or raw_name == "Site A" or raw_name.startswith(_DEFAULT_SITE_A_PREFIX):
-            return "Main Database"
-        return raw_name
-    if node_id == "site_b":
-        if not raw_name or raw_name == "Site B" or raw_name.startswith(_DEFAULT_SITE_B_PREFIX):
-            return "Backup Database"
+    if node_id in ("site_a", "site_b"):
+        default_prefix = _DEFAULT_SITE_A_PREFIX if node_id == "site_a" else _DEFAULT_SITE_B_PREFIX
+        default_short = "Site A" if node_id == "site_a" else "Site B"
+        if not raw_name or raw_name == default_short or raw_name.startswith(default_prefix):
+            label_a, label_b = _read_dashboard_site_labels()
+            return label_a if node_id == "site_a" else label_b
         return raw_name
     return raw_name or str(node.get("id") or "Database Node")
 
@@ -118,8 +157,9 @@ def display_active_primary(
     """Map active primary label using the dynamic node display names."""
     val = str(active_primary or "Unknown")
     node_by_id = {str(n.get("id") or "").lower(): n for n in (nodes or [])}
-    name_a = display_node_name(node_by_id["site_a"]) if "site_a" in node_by_id else "Main Database"
-    name_b = display_node_name(node_by_id["site_b"]) if "site_b" in node_by_id else "Backup Database"
+    label_a, label_b = _read_dashboard_site_labels()
+    name_a = display_node_name(node_by_id["site_a"]) if "site_a" in node_by_id else label_a
+    name_b = display_node_name(node_by_id["site_b"]) if "site_b" in node_by_id else label_b
     return val.replace("Site A", name_a).replace("Site B", name_b)
 
 
