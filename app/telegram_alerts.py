@@ -22,6 +22,8 @@ from dotenv import load_dotenv
 from app.report_card import (
     build_cluster_caption,
     build_cluster_report_html,
+    display_active_primary,
+    display_node_name,
     render_html_to_png,
 )
 
@@ -70,7 +72,7 @@ class TelegramAlerter:
         lines = [
             "Parallel database monitor is running.",
             f"Server: {self.server_name}",
-            f"Serving from: {cluster_state.get('active_primary') or 'unknown'}",
+            f"Serving from: {display_active_primary(cluster_state.get('active_primary'), nodes)}",
             "",
         ]
         if not nodes:
@@ -80,7 +82,7 @@ class TelegramAlerter:
             host = node.get("host") or "?"
             port = node.get("port") or ""
             db = node.get("db") or ""
-            lines.append(f"- {node.get('name') or node.get('id')}: {mark} ({host}:{port}/{db})")
+            lines.append(f"- {display_node_name(node)}: {mark} ({host}:{port}/{db})")
         lines.append("")
         lines.append("Alerts are sent when a database goes offline or recovers.")
         fallback_text = "\n".join(lines)
@@ -107,7 +109,9 @@ class TelegramAlerter:
         cluster_state: Optional[Dict[str, Any]] = None,
     ) -> None:
         node_id = str(node.get("id") or node.get("name") or "node")
-        name = node.get("name") or node_id
+        name = display_node_name(node)
+        nodes_list = (cluster_state or {}).get("nodes") or [node]
+        serving_from = display_active_primary(active_primary, nodes_list)
         host = node.get("host") or "?"
         port = node.get("port") or ""
         db = node.get("db") or ""
@@ -122,11 +126,11 @@ class TelegramAlerter:
                 f"Node: {name}\n"
                 f"Host: {host}:{port}\n"
                 f"Database: {db}\n"
-                f"Serving from: {active_primary}\n"
+                f"Serving from: {serving_from}\n"
                 f"Time: {when}\n\n"
                 f"{name} is back online. Reads can use it again and missing rows will be copied from the healthy nodes."
             )
-            state_snapshot = cluster_state or {"active_primary": active_primary, "nodes": [node]}
+            state_snapshot = cluster_state or {"active_primary": serving_from, "nodes": [node]}
             caption = build_cluster_caption(
                 state_snapshot,
                 server_name=self.server_name,
@@ -154,11 +158,11 @@ class TelegramAlerter:
             f"Host: {host}:{port}\n"
             f"Database: {db}\n"
             f"Reason: {detail[:400]}\n"
-            f"Now serving from: {active_primary}\n"
+            f"Now serving from: {serving_from}\n"
             f"Time: {when}\n\n"
             f"This node is skipped. Traffic continues on the remaining online databases."
         )
-        state_snapshot = cluster_state or {"active_primary": active_primary, "nodes": [node]}
+        state_snapshot = cluster_state or {"active_primary": serving_from, "nodes": [node]}
         caption = build_cluster_caption(
             state_snapshot,
             server_name=self.server_name,
@@ -172,7 +176,7 @@ class TelegramAlerter:
             report_type=f"{kind.title()} · {name}",
             banner_state="critical" if active_primary == "ALL NODES OFFLINE" else "warning",
             banner_title=f"▲ {kind.title()}",
-            banner_text=f"{name} ({host}:{port}) is offline: {detail[:180]}. Now serving from: {active_primary}.",
+            banner_text=f"{name} ({host}:{port}) is offline: {detail[:180]}. Now serving from: {serving_from}.",
             caption=caption,
         )
 

@@ -92,6 +92,37 @@ main.report-card { width: 1050px; background: #ffffff; border-radius: 22px; padd
 """
 
 
+_DEFAULT_SITE_A_PREFIX = "Site A ("
+_DEFAULT_SITE_B_PREFIX = "Site B ("
+
+
+def display_node_name(node: Dict[str, Any]) -> str:
+    """Return the dynamic dashboard display name for a cluster node."""
+    node_id = str(node.get("id") or "").strip().lower()
+    raw_name = str(node.get("name") or "").strip()
+    if node_id == "site_a":
+        if not raw_name or raw_name == "Site A" or raw_name.startswith(_DEFAULT_SITE_A_PREFIX):
+            return "Main Database"
+        return raw_name
+    if node_id == "site_b":
+        if not raw_name or raw_name == "Site B" or raw_name.startswith(_DEFAULT_SITE_B_PREFIX):
+            return "Backup Database"
+        return raw_name
+    return raw_name or str(node.get("id") or "Database Node")
+
+
+def display_active_primary(
+    active_primary: Optional[str],
+    nodes: Optional[List[Dict[str, Any]]] = None,
+) -> str:
+    """Map active primary label using the dynamic node display names."""
+    val = str(active_primary or "Unknown")
+    node_by_id = {str(n.get("id") or "").lower(): n for n in (nodes or [])}
+    name_a = display_node_name(node_by_id["site_a"]) if "site_a" in node_by_id else "Main Database"
+    name_b = display_node_name(node_by_id["site_b"]) if "site_b" in node_by_id else "Backup Database"
+    return val.replace("Site A", name_a).replace("Site B", name_b)
+
+
 def _state_icon_svg(st: str) -> str:
     if st == "HEALTHY":
         return '<svg class="pill-ico" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="7" fill="rgba(255,255,255,0.22)"/><path d="M5 8.2l2 2 4-4.2" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -174,7 +205,7 @@ def build_cluster_report_html(
         overall_cls = "healthy"
         badge_fill = "#22a947"
 
-    active_primary = cluster_state.get("active_primary") or "Unknown"
+    active_primary = display_active_primary(cluster_state.get("active_primary"), nodes)
 
     tiles = [
         f'<div class="tile total"><strong>{total_count}</strong><span>Nodes</span></div>',
@@ -192,7 +223,7 @@ def build_cluster_report_html(
         pill_label = "HEALTHY" if is_up else "OFFLINE"
         pill_cls = "healthy" if is_up else "critical"
 
-        name = node.get("name") or node.get("id") or "Database Node"
+        name = display_node_name(node)
         host = node.get("host") or "?"
         port = node.get("port") or 5432
         db_name = node.get("db") or ""
@@ -317,7 +348,7 @@ def build_cluster_caption(cluster_state: Dict[str, Any], *, server_name: str, ti
     nodes = list(cluster_state.get("nodes") or [])
     online_count = sum(1 for n in nodes if n.get("is_online"))
     total_count = len(nodes)
-    active_primary = cluster_state.get("active_primary") or "Unknown"
+    active_primary = display_active_primary(cluster_state.get("active_primary"), nodes)
     lines = [
         title,
         f"Server: {server_name}",

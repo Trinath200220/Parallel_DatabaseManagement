@@ -13,7 +13,13 @@ from fastapi import HTTPException
 
 import app.database as db
 import app.main as main_app
-from app.report_card import build_cluster_caption, build_cluster_report_html, render_html_to_png
+from app.report_card import (
+    build_cluster_caption,
+    build_cluster_report_html,
+    display_active_primary,
+    display_node_name,
+    render_html_to_png,
+)
 from app.telegram_alerts import TelegramAlerter
 
 
@@ -67,7 +73,7 @@ class TestTelegramAlerter(unittest.TestCase):
         })
         self.assertEqual(sent[-1][0], "startup")
         self.assertTrue(sent[-1][2])
-        self.assertIn("Site A: ONLINE (1.2.3.4:5432/db1)", sent[-1][1])
+        self.assertIn("Main Database: ONLINE (1.2.3.4:5432/db1)", sent[-1][1])
 
         alerter.notify_node(
             {"id": "site_a", "name": "Site A", "host": "1.2.3.4", "port": 5432, "db": "db1", "last_error": "Simulated Outage Enabled by User"},
@@ -76,7 +82,8 @@ class TestTelegramAlerter(unittest.TestCase):
         )
         self.assertEqual(sent[-1][0], "down:site_a")
         self.assertIn("SIMULATED OUTAGE", sent[-1][1])
-        self.assertIn("Now serving from: Site B (Failover Active)", sent[-1][1])
+        self.assertIn("Main Database", sent[-1][1])
+        self.assertIn("Now serving from: Backup Database (Failover Active)", sent[-1][1])
 
         alerter.notify_node(
             {"id": "site_a", "name": "Site A", "host": "1.2.3.4", "port": 5432, "db": "db1"},
@@ -139,10 +146,11 @@ class TestTelegramAlerter(unittest.TestCase):
         html_doc = build_cluster_report_html(
             sample_state,
             server_name="Parallel Database Cluster",
-            report_type="Simulated Outage · Site B",
+            report_type="Simulated Outage · Backup Database",
         )
         self.assertIn("SERVER HEALTH REPORT", html_doc)
-        self.assertIn("Site A (Remote 132.154.154.202)", html_doc)
+        self.assertIn("Main Database", html_doc)
+        self.assertIn("Backup Database", html_doc)
         self.assertIn("WARNING", html_doc)
 
         caption = build_cluster_caption(
@@ -155,6 +163,26 @@ class TestTelegramAlerter(unittest.TestCase):
         png_bytes = render_html_to_png(html_doc, node_count=2)
         self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertGreater(len(png_bytes), 5000)
+
+    def test_dynamic_node_names_override_defaults(self):
+        nodes = [
+            {"id": "site_a", "name": "Delhi Primary"},
+            {"id": "site_b", "name": "Mumbai Standby"},
+            {"id": "node_c", "name": "Analytics DB"},
+        ]
+        self.assertEqual(display_node_name(nodes[0]), "Delhi Primary")
+        self.assertEqual(display_node_name(nodes[1]), "Mumbai Standby")
+        self.assertEqual(display_node_name(nodes[2]), "Analytics DB")
+        self.assertEqual(display_active_primary("Site A (Primary)", nodes), "Delhi Primary (Primary)")
+        self.assertEqual(display_active_primary("Site B (Failover Active)", nodes), "Mumbai Standby (Failover Active)")
+
+        default_nodes = [
+            {"id": "site_a", "name": "Site A (Remote 132.154.154.202)"},
+            {"id": "site_b", "name": "Site B (Local 192.168.1.206)"},
+        ]
+        self.assertEqual(display_node_name(default_nodes[0]), "Main Database")
+        self.assertEqual(display_node_name(default_nodes[1]), "Backup Database")
+        self.assertEqual(display_active_primary("Site A (Primary)", default_nodes), "Main Database (Primary)")
 
     def test_deliver_photo_and_text_fallback(self):
         alerter = self._make_alerter()
